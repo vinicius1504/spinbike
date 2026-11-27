@@ -1,0 +1,79 @@
+.root {
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 3.8vw 4.6vw;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  gap: 2vw;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: max(12px, 2.8vw);
+  color: var(--muted);
+}
+.expand {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.main {
+  flex-grow: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.right {
+  text-align: right;
+}
+.label {
+  font-size: max(11px, 2.5vw);
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.right .row {
+  justify-content: flex-end;
+}
+.cad {
+  font-size: 22vw;
+  color: var(--accent);
+}
+.hr {
+  font-size: 13vw;
+  color: var(--heart);
+}
+.unitBig {
+  font-size: 4.6vw;
+}
+.unitSmall {
+  font-size: 3.2vw;
+}
+.bottom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 2vw;
+  font-size: 5.4vw;
+}

@@ -1,0 +1,3 @@
+Coloque aqui os videos de cenario (.mp4 ou .webm).
+Eles aparecem sozinhos na tela Cenario.
+O nome do arquivo vira o nome do cenario (ex.: serra-ao-entardecer.mp4).

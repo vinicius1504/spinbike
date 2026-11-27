@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# fase 1: capturas locais da bike
+/fase1/logs/
+/fase1/run.txt
+/fase1/bike.json
+__pycache__/

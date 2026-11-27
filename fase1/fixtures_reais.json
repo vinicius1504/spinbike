@@ -1,0 +1,121 @@
+{
+  "bike_resistance_only": {
+    "char": "indoor_bike",
+    "hex": "21 00 00 00",
+    "decoded": {
+      "flags": "0x0021",
+      "more_data": true,
+      "resistance": 0
+    },
+    "ts": "2026-11-27T14:12:31.739"
+  },
+  "bike_idle_zero": {
+    "char": "indoor_bike",
+    "hex": "54 0b 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+    "decoded": {
+      "flags": "0x0b54",
+      "speed_kmh": 0.0,
+      "cadence_rpm": 0.0,
+      "distance_m": 0,
+      "power_w": 0,
+      "energy_kcal": 0,
+      "energy_per_hour": 0,
+      "energy_per_min": 0,
+      "hr_bpm": 0,
+      "elapsed_s": 0
+    },
+    "ts": "2026-11-27T14:12:31.183"
+  },
+  "bike_pedaling_easy": {
+    "char": "indoor_bike",
+    "hex": "54 0b 44 07 8c 00 be 00 00 7e 00 02 00 00 00 00 00 1e 00",
+    "decoded": {
+      "flags": "0x0b54",
+      "speed_kmh": 18.6,
+      "cadence_rpm": 70.0,
+      "distance_m": 190,
+      "power_w": 126,
+      "energy_kcal": 2,
+      "energy_per_hour": 0,
+      "energy_per_min": 0,
+      "hr_bpm": 0,
+      "elapsed_s": 30
+    },
+    "ts": "2026-11-27T14:13:01.919"
+  },
+  "bike_pedaling_hard": {
+    "char": "indoor_bike",
+    "hex": "54 0b 84 0d 04 01 4e 02 00 ea 00 08 00 00 00 00 00 6c 00",
+    "decoded": {
+      "flags": "0x0b54",
+      "speed_kmh": 34.6,
+      "cadence_rpm": 130.0,
+      "distance_m": 590,
+      "power_w": 234,
+      "energy_kcal": 8,
+      "energy_per_hour": 0,
+      "energy_per_min": 0,
+      "hr_bpm": 0,
+      "elapsed_s": 108
+    },
+    "ts": "2026-11-27T14:14:20.401"
+  },
+  "bike_with_hr": {
+    "char": "indoor_bike",
+    "hex": "54 0b 84 0d 04 01 62 02 00 ea 00 09 00 00 00 00 48 6e 00",
+    "decoded": {
+      "flags": "0x0b54",
+      "speed_kmh": 34.6,
+      "cadence_rpm": 130.0,
+      "distance_m": 610,
+      "power_w": 234,
+      "energy_kcal": 9,
+      "energy_per_hour": 0,
+      "energy_per_min": 0,
+      "hr_bpm": 72,
+      "elapsed_s": 110
+    },
+    "ts": "2026-11-27T14:14:22.441"
+  },
+  "bike_stopped_after_ride": {
+    "char": "indoor_bike",
+    "hex": "54 0b 00 00 00 00 bc 02 00 00 00 0a 00 00 00 00 00 7b 00",
+    "decoded": {
+      "flags": "0x0b54",
+      "speed_kmh": 0.0,
+      "cadence_rpm": 0.0,
+      "distance_m": 700,
+      "power_w": 0,
+      "energy_kcal": 10,
+      "energy_per_hour": 0,
+      "energy_per_min": 0,
+      "hr_bpm": 0,
+      "elapsed_s": 123
+    },
+    "ts": "2026-11-27T14:14:35.641"
+  },
+  "hr_zero": {
+    "char": "heart_rate",
+    "hex": "00 00",
+    "decoded": {
+      "flags": "0x00",
+      "hr_bpm": 0
+    },
+    "ts": "2026-11-27T14:12:31.183"
+  },
+  "hr_72": {
+    "char": "heart_rate",
+    "hex": "00 48",
+    "decoded": {
+      "flags": "0x00",
+      "hr_bpm": 72
+    },
+    "ts": "2026-11-27T14:14:22.441"
+  },
+  "cross_trainer_pedaling": {
+    "char": "cross_trainer",
+    "hex": "0c 29 00 24 04 00 00 00 28 00 30 00 48 00 00 01 00",
+    "decoded": null,
+    "ts": "2026-11-27T14:12:32.279"
+  }
+}

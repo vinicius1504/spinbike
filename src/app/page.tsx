@@ -1,69 +1,91 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
 
-export default function Home() {
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ConnectButton, ConnectionError } from "@/components/ConnectButton";
+import { FullscreenButton } from "@/components/TopBar";
+import { IconClock, IconFlag, IconLogo, IconPanel, IconScene } from "@/components/icons";
+import { useBike } from "@/components/BikeProvider";
+import { loadHistory } from "@/lib/history";
+import { fmtDate, fmtDistance, fmtTime } from "@/lib/format";
+import type { WorkoutSummary } from "@/lib/workout";
+import s from "./page.module.css";
+
+const MODES = [
+  { href: "/painel", title: "Painel", text: "Só os números, grandes. Dá pra virar janelinha flutuante.", Icon: IconPanel },
+  { href: "/cenario", title: "Cenário", text: "Vídeo de estrada que anda no ritmo da sua pedalada.", Icon: IconScene },
+  { href: "/corrida", title: "Corrida 3D", text: "Cidade, floresta ou campo, de dia ou de noite, contra bots ou em passeio livre.", Icon: IconFlag },
+  { href: "/historico", title: "Histórico", text: "Treinos salvos neste aparelho.", Icon: IconClock },
+] as const;
+
+export default function Menu() {
+  const { bike, snap } = useBike();
+  const [last, setLast] = useState<WorkoutSummary | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
+    setLast(loadHistory()[0] ?? null);
+  }, []);
+
+  const offline = snap.status === "idle" || snap.status === "error" || snap.status === "unsupported";
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className={s.page}>
+      <div className={s.ring1} aria-hidden="true" />
+      <div className={s.ring2} aria-hidden="true" />
+
+      <header className={s.header}>
+        <div className={s.brand}>
+          <IconLogo />
+          <span>SPINBIKE</span>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className={s.headerRight}>
+          <ConnectButton />
+          <FullscreenButton />
         </div>
-      </main>
-    </div>
+      </header>
+
+      <section className={s.hero}>
+        <h1 className={s.title}>Bora pedalar.</h1>
+        <p className={s.subtitle}>
+          {snap.status === "unsupported"
+            ? "Este navegador não tem Bluetooth. Abra no Chrome ou no Edge."
+            : offline
+              ? "Ligue a bike, feche o app FitShow e clique em Conectar bike."
+              : "Escolha como quer treinar hoje."}
+        </p>
+        <ConnectionError />
+      </section>
+
+      <nav className={s.grid} aria-label="Modos de treino">
+        {MODES.map((m) => (
+          <Link key={m.title} href={m.href} className={s.card}>
+            <m.Icon size={44} />
+            <div className={s.cardText}>
+              <span className={s.cardTitle}>{m.title}</span>
+              <span className={s.cardDesc}>{m.text}</span>
+            </div>
+          </Link>
+        ))}
+      </nav>
+
+      <footer className={s.footer}>
+        {last ? (
+          <>
+            <span className={s.footerStrong}>Último treino</span>
+            <span>{fmtDate(last.startedAt)}</span>
+            <span>{fmtTime(last.durationS)}</span>
+            <span>{Object.values(fmtDistance(last.distanceM)).join(" ")}</span>
+            <span>{last.energyKcal} kcal</span>
+          </>
+        ) : (
+          <span>Nenhum treino salvo ainda.</span>
+        )}
+        {offline && snap.status !== "unsupported" && (
+          <button type="button" className={s.demo} onClick={() => bike.startDemo()}>
+            Testar sem a bike (demonstração)
+          </button>
+        )}
+      </footer>
+    </main>
   );
 }

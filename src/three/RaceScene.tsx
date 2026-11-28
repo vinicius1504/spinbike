@@ -1,14 +1,16 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Stars } from "@react-three/drei";
-import { useMemo, useRef } from "react";
+import { PerformanceMonitor, Stars } from "@react-three/drei";
+import { memo, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { RaceSim } from "@/lib/race";
 import { LANE_WIDTH, Track, type TimeOfDay, type WorldId } from "./track";
 import { World } from "./World";
 import { Backdrop, SKY, SUN_DIR } from "./Backdrop";
 import { Rider, type RiderHandle } from "./Rider";
+import { Dog } from "./Dog";
+import type { Quality } from "./kit";
 
 type Props = {
   world: WorldId;
@@ -16,28 +18,45 @@ type Props = {
   sim: RaceSim;
   /** lido a cada quadro, sem re-render do React */
   getLive: () => { speedKmh: number; cadenceRpm: number };
+  quality: Quality;
 };
 
-export default function RaceScene(props: Props) {
+/** Teto de pixels desenhados por quadro: numa TV 4K, desenhar tudo em 4K é o que mais pesa. */
+const MAX_PIXELS: Record<Quality, number> = { leve: 1280 * 720, auto: 1920 * 1080, alta: 2560 * 1440 };
+
+function cappedDpr(quality: Quality, factor: number) {
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const area = typeof window === "undefined" ? 1920 * 1080 : Math.max(1, window.innerWidth * window.innerHeight);
+  return Math.max(0.5, Math.min(dpr, Math.sqrt(MAX_PIXELS[quality] / area)) * factor);
+}
+
+function RaceScene(props: Props) {
   const sky = SKY[props.time];
+  // nível de economia: 0 = normal, 1 = sem sombras, 2 = resolução menor. Só sobe (não fica oscilando).
+  const [saving, setSaving] = useState(props.quality === "leve" ? 1 : 0);
+  const shadows = props.time === "dia" && saving === 0;
   return (
     <Canvas
-      shadows={props.time === "dia"}
-      dpr={[1, 1.5]}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      shadows={props.time === "dia" && props.quality !== "leve"}
+      dpr={cappedDpr(props.quality, saving >= 2 ? 0.75 : 1)}
+      gl={{ antialias: props.quality !== "leve", powerPreference: "high-performance" }}
       camera={{ fov: 60, near: 0.2, far: 1600, position: [0, 3, -8] }}
       style={{ position: "absolute", inset: 0 }}
     >
       <color attach="background" args={[sky.horizon]} />
       <fog attach="fog" args={[sky.horizon, sky.fogNear, sky.fogFar]} />
       {props.time === "noite" && <Stars radius={700} depth={100} count={2500} factor={7} fade speed={0.3} />}
+      {props.quality === "auto" && (
+        // se o quadro cair abaixo de ~40 fps por um tempo, corta sombras; se continuar, baixa a resolução
+        <PerformanceMonitor bounds={() => [40, 200]} flipflops={Infinity} onDecline={() => setSaving((s) => Math.min(2, s + 1))} />
+      )}
       <Backdrop world={props.world} time={props.time} />
-      <Inner {...props} />
+      <Inner {...props} shadows={shadows} />
     </Canvas>
   );
 }
 
-function Inner({ world, time, sim, getLive }: Props) {
+function Inner({ world, time, sim, getLive, quality, shadows }: Props & { shadows: boolean }) {
   const night = time === "noite";
   const track = useMemo(() => new Track(world), [world]);
   const riders = useRef<Record<string, RiderHandle | null>>({});
@@ -124,8 +143,8 @@ function Inner({ world, time, sim, getLive }: Props) {
             target={sunTarget}
             intensity={2.6}
             color="#fff1d6"
-            castShadow
-            shadow-mapSize={[2048, 2048]}
+            castShadow={shadows}
+            shadow-mapSize={quality === "alta" ? [2048, 2048] : [1024, 1024]}
             shadow-bias={-0.0004}
             shadow-normalBias={0.06}
             shadow-camera-left={-55}
@@ -140,8 +159,12 @@ function Inner({ world, time, sim, getLive }: Props) {
       <World track={track} world={world} time={time} />
       {sim.racers.map((r) => (
         <group key={r.id}>
-          <Rider ref={(h) => { riders.current[r.id] = h; }} color={r.color} night={night} />
-          {!r.isPlayer && <BotLabel id={r.id} name={r.name} color={r.color} riders={riders} />}
+          {r.kind === "ciclista" ? (
+            <Rider ref={(h) => { riders.current[r.id] = h; }} color={r.color} night={night} />
+          ) : (
+            <Dog ref={(h) => { riders.current[r.id] = h; }} kind={r.kind} />
+          )}
+          {!r.isPlayer && <BotLabel id={r.id} name={r.name} color={r.color} riders={riders} y={r.kind === "ciclista" ? 2.3 : r.kind === "pitmonster" ? 1.6 : 1.1} />}
         </group>
       ))}
     </>
@@ -149,7 +172,7 @@ function Inner({ world, time, sim, getLive }: Props) {
 }
 
 /** Placa com o nome do bot, desenhada num canvas (sem DOM dentro do 3D). */
-function BotLabel({ id, name, color, riders }: { id: string; name: string; color: string; riders: React.RefObject<Record<string, RiderHandle | null>> }) {
+function BotLabel({ id, name, color, riders, y }: { id: string; name: string; color: string; riders: React.RefObject<Record<string, RiderHandle | null>>; y: number }) {
   const sprite = useRef<THREE.Sprite>(null);
   const material = useMemo(() => {
     const c = document.createElement("canvas");
@@ -172,7 +195,10 @@ function BotLabel({ id, name, color, riders }: { id: string; name: string; color
   }, [name, color]);
   useFrame(() => {
     const target = riders.current?.[id]?.group;
-    if (sprite.current && target) sprite.current.position.set(target.position.x, target.position.y + 2.3, target.position.z);
+    if (sprite.current && target) sprite.current.position.set(target.position.x, target.position.y + y, target.position.z);
   });
   return <sprite ref={sprite} material={material} scale={[0.14, 0.035, 1]} />;
 }
+
+// o painel da bike atualiza 2x por segundo; a cena 3D não precisa re-renderizar junto
+export default memo(RaceScene);

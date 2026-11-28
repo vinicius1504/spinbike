@@ -11,8 +11,11 @@ export const DIFFICULTY: Record<Difficulty, { label: string; baseKmh: number }> 
   dificil: { label: "Difícil", baseKmh: 28 },
 };
 
+export type RacerKind = "ciclista" | "salsicha" | "pitmonster";
+
 export type Racer = {
   id: string;
+  kind: RacerKind;
   name: string;
   color: string;
   isPlayer: boolean;
@@ -22,15 +25,17 @@ export type Racer = {
   finishTimeS: number | null;
 };
 
-type BotBrain = { base: number; target: number; nextChangeAt: number };
+type BotBrain = { base: number; target: number; nextChangeAt: number; /** passeio: fica a esta distância (m) de você */ follow?: number };
 
-const BOT_PROFILES = [
-  { name: "Vento", color: "#7fb2ff" },
-  { name: "Faísca", color: "#ffb347" },
-  { name: "Trovão", color: "#d58cff" },
-  { name: "Cometa", color: "#5fd4c4" },
-  { name: "Raio", color: "#ff8fb1" },
+/** Os cachorros da casa. */
+export const DOGS: { id: string; name: string; kind: RacerKind; color: string; lane: number; pace: number; follow: number }[] = [
+  { id: "jacan", name: "Jacan", kind: "salsicha", color: "#e0a060", lane: -1.5, pace: 0.97, follow: 2.2 },
+  { id: "zarah", name: "Zarah", kind: "pitmonster", color: "#d49a6e", lane: 1.6, pace: 1.05, follow: -0.5 },
 ];
+
+/** Nomes sorteados a cada corrida. */
+export const BOT_NAMES = ["Valentina", "Maykon", "Jonas", "Jade", "Josiane", "Vinicius", "Evelyn", "Isabela", "Remi"];
+const BOT_COLORS = ["#7fb2ff", "#ffb347", "#d58cff", "#5fd4c4", "#ff8fb1", "#ffe066", "#ff7a59", "#9be36b", "#b0bec5"];
 
 export const PLAYER_COLOR = "#c8f031";
 
@@ -54,22 +59,39 @@ export class RaceSim {
   private brains = new Map<string, BotBrain>();
   private rand: () => number;
 
-  constructor(opts: { lengthM: number | null; bots: number; difficulty: Difficulty; seed?: number }) {
+  constructor(opts: { lengthM: number | null; bots: number; difficulty: Difficulty; seed?: number; dogs?: boolean }) {
     this.lengthM = opts.lengthM;
     this.rand = rng(opts.seed ?? Date.now());
     const lanes = [0, -1, 1, -2, 2, 0];
     this.racers = [
-      { id: "you", name: "Você", color: PLAYER_COLOR, isPlayer: true, lane: 0, distanceM: 0, speedKmh: 0, finishTimeS: null },
+      { id: "you", kind: "ciclista", name: "Você", color: PLAYER_COLOR, isPlayer: true, lane: 0, distanceM: 0, speedKmh: 0, finishTimeS: null },
     ];
     const base = DIFFICULTY[opts.difficulty].baseKmh;
-    const profiles = [...BOT_PROFILES].sort(() => this.rand() - 0.5);
+    const shuffle = <T,>(list: T[]) => {
+      const a = [...list];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rand() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const names = shuffle(BOT_NAMES);
+    const colors = shuffle(BOT_COLORS);
     for (let i = 0; i < opts.bots; i++) {
-      const p = profiles[i % profiles.length];
+      const p = { name: names[i % names.length], color: colors[i % colors.length] };
       const id = `bot${i}`;
-      this.racers.push({ id, name: p.name, color: p.color, isPlayer: false, lane: lanes[i + 1] ?? 0, distanceM: 0, speedKmh: 0, finishTimeS: null });
+      this.racers.push({ id, kind: "ciclista", name: p.name, color: p.color, isPlayer: false, lane: lanes[i + 1] ?? 0, distanceM: 0, speedKmh: 0, finishTimeS: null });
       // cada bot tem um "nível" próprio em torno da dificuldade
       const botBase = base * (0.88 + this.rand() * 0.24);
       this.brains.set(id, { base: botBase, target: botBase, nextChangeAt: 0 });
+    }
+    if (opts.dogs) {
+      for (const d of DOGS) {
+        this.racers.push({ id: d.id, kind: d.kind, name: d.name, color: d.color, isPlayer: false, lane: d.lane, distanceM: 0, speedKmh: 0, finishTimeS: null });
+        const dogBase = base * d.pace;
+        // na corrida disputam de verdade; no passeio acompanham você
+        this.brains.set(d.id, { base: dogBase, target: dogBase, nextChangeAt: 0, follow: opts.lengthM === null ? d.follow : undefined });
+      }
     }
   }
 
@@ -95,6 +117,13 @@ export class RaceSim {
         r.speedKmh = playerSpeedKmh;
       } else {
         const b = this.brains.get(r.id)!;
+        if (b.follow !== undefined) {
+          // companheiro de passeio: corre para ficar perto de você, e para quando você para
+          const gap = this.player.distanceM + b.follow - r.distanceM;
+          b.target = Math.max(0, Math.min(45, playerSpeedKmh + gap * 2.5));
+          if (playerSpeedKmh <= 0 && gap < 1) b.target = 0;
+          r.speedKmh += (b.target - r.speedKmh) * (1 - Math.exp(-dtS * 2));
+        } else {
         if (this.elapsedS >= b.nextChangeAt) {
           // muda de ritmo a cada 6–18 s: ataques e respiros
           b.target = b.base * (0.82 + this.rand() * 0.36);
@@ -102,6 +131,7 @@ export class RaceSim {
         }
         // arrancada nos primeiros segundos, depois acompanha o alvo suavemente
         r.speedKmh += (b.target - r.speedKmh) * (1 - Math.exp(-dtS * 0.6));
+        }
       }
       const before = r.distanceM;
       r.distanceM += (r.speedKmh / 3.6) * dtS;

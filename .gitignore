@@ -45,3 +45,6 @@ next-env.d.ts
 /fase1/run.txt
 /fase1/bike.json
 __pycache__/
+
+.vercel
+!.env.example

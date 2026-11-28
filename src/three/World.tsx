@@ -1,70 +1,14 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { rng } from "@/lib/race";
 import { ROAD_HALF_WIDTH, type TimeOfDay, type Track, type WorldId } from "./track";
 import { buildTerrain, makeHeight, type HeightFn } from "./terrain";
+import { Instanced, flat, pick, scatter, type Item } from "./kit";
+import { CITY_PARK, CityDecor, FieldDecor, ForestDecor } from "./Decor";
 
-export type Item = { x: number; y: number; z: number; rotY?: number; sx: number; sy: number; sz: number; color?: string };
-
-/** Muitos objetos iguais numa chamada só (árvores, postes, pedras). */
-export function Instanced({
-  items,
-  geometry,
-  material,
-  shadow = true,
-}: {
-  items: Item[];
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-  shadow?: boolean;
-}) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-    const c = new THREE.Color();
-    items.forEach((it, i) => {
-      q.setFromEuler(e.set(0, it.rotY ?? 0, 0));
-      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.set(it.color ?? "#ffffff"));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
-  if (items.length === 0) return null;
-  return <instancedMesh ref={ref} args={[geometry, material, items.length]} frustumCulled={false} castShadow={shadow} receiveShadow={false} />;
-}
-
-const flat = (color = "#ffffff", extra: THREE.MeshLambertMaterialParameters = {}) =>
-  new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
-
-const pick = <T,>(arr: T[], r: number) => arr[Math.min(arr.length - 1, Math.floor(r * arr.length))];
-
-/** Espalha pontos dos dois lados da pista, longe do asfalto. */
-function scatter(track: Track, seed: number, o: { every: number; minOff: number; maxOff: number; perSample: number; clearance: number }) {
-  const rand = rng(seed);
-  const out: { x: number; z: number; r: number; r2: number }[] = [];
-  const p = new THREE.Vector3();
-  for (let d = 0; d < track.length; d += o.every) {
-    for (let k = 0; k < o.perSample; k++) {
-      const side = rand() < 0.5 ? -1 : 1;
-      // mais denso perto da pista
-      const off = side * (o.minOff + Math.pow(rand(), 1.6) * (o.maxOff - o.minOff));
-      track.pointAt(d + rand() * o.every, off, p);
-      const r = rand();
-      const r2 = rand();
-      if (track.distanceToRoad(p.x, p.z) < o.clearance) continue;
-      out.push({ x: p.x, z: p.z, r, r2 });
-    }
-  }
-  return out;
-}
+export { Instanced, type Item } from "./kit";
 
 const ROAD: Record<WorldId, { asphalt: string; shoulder: string }> = {
   cidade: { asphalt: "#585b61", shoulder: "#c9cbcd" },
@@ -80,13 +24,14 @@ export function World({ track, world, time }: { track: Track; world: WorldId; ti
 
   const geo = useMemo(() => {
     const hw = ROAD_HALF_WIDTH;
+    const park = world === "cidade" ? CITY_PARK : 0; // faixa de estacionamento
     return {
-      road: track.strip(-hw, hw, 0.02),
+      road: track.strip(-hw - park, hw + park, 0.02),
       lineL: track.strip(-hw + 0.25, -hw + 0.42, 0.035),
       lineR: track.strip(hw - 0.42, hw - 0.25, 0.035),
       // cidade: calçada elevada; fora dela: acostamento de terra
-      sideL: world === "cidade" ? track.strip(-hw - 4, -hw, 0.16) : track.strip(-hw - 1.6, -hw, 0.012),
-      sideR: world === "cidade" ? track.strip(hw, hw + 4, 0.16) : track.strip(hw, hw + 1.6, 0.012),
+      sideL: world === "cidade" ? track.strip(-hw - park - 4.5, -hw - park, 0.16) : track.strip(-hw - 1.6, -hw, 0.012),
+      sideR: world === "cidade" ? track.strip(hw + park, hw + park + 4.5, 0.16) : track.strip(hw, hw + 1.6, 0.012),
     };
   }, [track, world]);
   const mats = useMemo(
@@ -123,9 +68,12 @@ export function World({ track, world, time }: { track: Track; world: WorldId; ti
       <Instanced items={dashes} geometry={boxGeo} material={plain} shadow={false} />
       <StartGate track={track} />
       {world === "cidade" && <City track={track} night={night} />}
+      {world === "cidade" && <CityDecor track={track} night={night} />}
       {world === "floresta" && <Forest track={track} height={height} />}
+      {world === "floresta" && <ForestDecor track={track} height={height} night={night} />}
       {world === "campo" && <Field track={track} height={height} />}
-      {(world === "cidade" || night) && <StreetLights track={track} night={night} every={world === "cidade" ? 30 : 45} />}
+      {world === "campo" && <FieldDecor track={track} height={height} night={night} />}
+      {(world === "cidade" || night) && <StreetLights track={track} night={night} every={world === "cidade" ? 30 : 45} off={ROAD_HALF_WIDTH + (world === "cidade" ? CITY_PARK + 0.7 : 1.1)} />}
     </group>
   );
 }
@@ -257,10 +205,14 @@ function addBox(walls: Buf, roofs: Buf, cx: number, y0: number, cz: number, sx: 
   quad(roofs, corners.map(([x, z]) => [x, y0 + h, z]), ZERO_UV, roof);
 }
 
+const AWNINGS = ["#c8473f", "#2f8f83", "#e0a530", "#3d6fb3", "#7a4fa0", "#e9e4d8"];
+const NEON = ["#ff4fa3", "#35e0ff", "#ffe14a", "#6dff8a", "#ff8a3d", "#b08cff"];
 const WALLS = ["#eadfce", "#dccbbb", "#cdd7df", "#e6e6e2", "#d9bca8", "#bcc8d0", "#f0e4c8", "#cbbcae", "#aebbc4", "#e2c9b4"];
 
 function City({ track, night }: { track: Track; night: boolean }) {
-  const { walls, roofs, trees } = useMemo(() => {
+  const { walls, roofs, trees, awnings, signs } = useMemo(() => {
+    const awnings: Item[] = [];
+    const signs: Item[] = [];
     const rand = rng(11);
     const w = newBuf();
     const r = newBuf();
@@ -268,7 +220,7 @@ function City({ track, night }: { track: Track; night: boolean }) {
     const t = new THREE.Vector3();
     const wallC = new THREE.Color();
     const roofC = new THREE.Color();
-    const building = (d: number, side: number, off: number, deep: number, along: number, floors: number, tower: boolean) => {
+    const building = (d: number, side: number, off: number, deep: number, along: number, floors: number, tower: boolean, front: boolean) => {
       track.pointAt(d, side * off, p);
       if (track.distanceToRoad(p.x, p.z) < off - 1.5) return;
       track.tangentAt(d, t);
@@ -279,6 +231,24 @@ function City({ track, night }: { track: Track; night: boolean }) {
       // térreo mais escuro (lojas)
       addBox(w, r, p.x, 0, p.z, deep + 0.3, FLOOR_H, along + 0.3, rot, wallC.clone().multiplyScalar(0.62), roofC, rand, false);
       addBox(w, r, p.x, FLOOR_H, p.z, deep, h, along, rot, wallC, roofC, rand);
+      if (front) {
+        // toldo da loja e letreiro vertical na fachada
+        if (rand() < 0.75) {
+          const q = track.pointAt(d, side * (off - deep / 2 - 0.8));
+          awnings.push({ x: q.x, y: 2.8, z: q.z, rotY: rot, sx: 1.6, sy: 0.16, sz: along * 0.8, color: pick(AWNINGS, rand()) });
+        }
+        // vitrine e porta no térreo
+        const g1 = track.pointAt(d, side * (off - deep / 2 - 0.2));
+        awnings.push({ x: g1.x, y: 1.45, z: g1.z, rotY: rot, sx: 0.12, sy: 1.9, sz: along * 0.72, color: "#86a8c2" });
+        const g2 = track.pointAt(d + along * 0.42, side * (off - deep / 2 - 0.22));
+        awnings.push({ x: g2.x, y: 1.25, z: g2.z, rotY: rot, sx: 0.14, sy: 2.3, sz: 1.2, color: "#4a3a2c" });
+        // parapeito no topo
+        awnings.push({ x: p.x, y: FLOOR_H + h + 0.25, z: p.z, rotY: rot, sx: deep + 0.5, sy: 0.5, sz: along + 0.5, color: `#${wallC.clone().multiplyScalar(0.85).getHexString()}` });
+        if (floors >= 3 && rand() < 0.5) {
+          const q = track.pointAt(d + (rand() - 0.5) * along * 0.6, side * (off - deep / 2 - 0.32));
+          signs.push({ x: q.x, y: FLOOR_H + 2 + rand() * 3, z: q.z, rotY: rot, sx: 0.5, sy: 2.6 + rand() * 2.2, sz: 0.9, color: pick(NEON, rand()) });
+        }
+      }
       let top = FLOOR_H + h;
       if (tower) {
         const extra = (3 + Math.floor(rand() * 8)) * FLOOR_H;
@@ -294,10 +264,10 @@ function City({ track, night }: { track: Track; night: boolean }) {
         const deep = pick([12, 15, 18], rand());
         const along = pick([12, 15, 18], rand());
         const floors = 2 + Math.floor(rand() * 7);
-        building(d + rand() * 2, side, ROAD_HALF_WIDTH + 5.5 + deep / 2, deep, along, floors, floors >= 6 && rand() < 0.4);
+        building(d + rand() * 2, side, ROAD_HALF_WIDTH + CITY_PARK + 5.5 + deep / 2, deep, along, floors, floors >= 6 && rand() < 0.4, true);
         // fileira de trás: torres
         const deep2 = pick([18, 21, 24], rand());
-        building(d + 10, side, ROAD_HALF_WIDTH + 30 + deep2 / 2 + rand() * 14, deep2, pick([15, 18, 21], rand()), 8 + Math.floor(rand() * 16), rand() < 0.5);
+        building(d + 10, side, ROAD_HALF_WIDTH + CITY_PARK + 30 + deep2 / 2 + rand() * 14, deep2, pick([15, 18, 21], rand()), 8 + Math.floor(rand() * 16), rand() < 0.5, false);
       }
     }
     // árvores na calçada
@@ -305,10 +275,10 @@ function City({ track, night }: { track: Track; night: boolean }) {
     let side = 1;
     for (let d = 15; d < track.length; d += 30) {
       side = -side;
-      track.pointAt(d + 15, side * (ROAD_HALF_WIDTH + 2.6), p);
+      track.pointAt(d + 15, side * (ROAD_HALF_WIDTH + CITY_PARK + 3.4), p);
       trees.push({ x: p.x, z: p.z, r: rand() });
     }
-    return { walls: toGeometry(w), roofs: toGeometry(r), trees };
+    return { walls: toGeometry(w), roofs: toGeometry(r), trees, awnings, signs };
   }, [track]);
 
   const wallMat = useMemo(() => {
@@ -321,6 +291,8 @@ function City({ track, night }: { track: Track; night: boolean }) {
     return m;
   }, [night]);
   const roofMat = useMemo(() => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), []);
+  // letreiros: acesos à noite, pintados de dia
+  const signMat = useMemo(() => (night ? new THREE.MeshBasicMaterial() : flat()), [night]);
 
   const trunks = useMemo<Item[]>(() => trees.map((t) => ({ x: t.x, y: 1.3, z: t.z, sx: 0.16, sy: 2.4, sz: 0.16, color: "#5d4632" })), [trees]);
   const crowns = useMemo<Item[]>(
@@ -339,6 +311,8 @@ function City({ track, night }: { track: Track; night: boolean }) {
       <Instanced items={trunks} geometry={cyl} material={mat} />
       <Instanced items={crowns} geometry={ico} material={mat} />
       <Instanced items={planters} geometry={box} material={mat} shadow={false} />
+      <Instanced items={awnings} geometry={box} material={mat} />
+      <Instanced items={signs} geometry={box} material={signMat} shadow={false} />
     </>
   );
 }
@@ -359,9 +333,9 @@ function usePineParts(pts: { x: number; z: number; r: number; r2: number }[], he
       const th = 1.8 * s;
       trunks.push({ x: p.x, y: y + th / 2, z: p.z, sx: 0.22 * s, sy: th, sz: 0.22 * s, color: "#5b4330" });
       const c = pick(PINE, p.r2);
-      for (let k = 0; k < 3; k++) {
-        const rad = (2.1 - k * 0.55) * s;
-        cones.push({ x: p.x, y: y + th + (0.9 + k * 1.45) * s, z: p.z, rotY: p.r2 * 6 + k, sx: rad, sy: 2.7 * s, sz: rad, color: c });
+      for (let k = 0; k < 4; k++) {
+        const rad = (2.25 - k * 0.5) * s;
+        cones.push({ x: p.x, y: y + th + (0.8 + k * 1.2) * s, z: p.z, rotY: p.r2 * 6 + k, sx: rad, sy: 2.4 * s, sz: rad, color: k % 2 ? pick(PINE, (p.r2 + 0.37) % 1) : c });
       }
     }
     return { trunks, cones };
@@ -401,7 +375,7 @@ function useShared() {
   return useMemo(
     () => ({
       trunk: new THREE.CylinderGeometry(0.7, 1, 1, 5),
-      cone: new THREE.ConeGeometry(1, 1, 6),
+      cone: new THREE.ConeGeometry(1, 1, 8),
       ico: new THREE.IcosahedronGeometry(1, 0),
       ico1: new THREE.IcosahedronGeometry(1, 1),
       rock: new THREE.DodecahedronGeometry(1, 0),
@@ -509,7 +483,7 @@ function Field({ track, height }: { track: Track; height: HeightFn }) {
 
 // ---------------------------------------------------------------- postes
 
-function StreetLights({ track, night, every }: { track: Track; night: boolean; every: number }) {
+function StreetLights({ track, night, every, off }: { track: Track; night: boolean; every: number; off: number }) {
   const { poles, arms, heads, pools } = useMemo(() => {
     const poles: Item[] = [];
     const arms: Item[] = [];
@@ -522,16 +496,16 @@ function StreetLights({ track, night, every }: { track: Track; night: boolean; e
       side = -side;
       track.tangentAt(d, t);
       const rot = Math.atan2(t.x, t.z);
-      track.pointAt(d, side * (ROAD_HALF_WIDTH + 1.1), p);
+      track.pointAt(d, side * off, p);
       poles.push({ x: p.x, y: 3.6, z: p.z, sx: 0.09, sy: 7.2, sz: 0.09, color: "#3d434b" });
-      track.pointAt(d, side * (ROAD_HALF_WIDTH + 0.1), p);
+      track.pointAt(d, side * (off - 1), p);
       arms.push({ x: p.x, y: 7.1, z: p.z, rotY: rot, sx: 2.1, sy: 0.1, sz: 0.1, color: "#3d434b" });
-      track.pointAt(d, side * (ROAD_HALF_WIDTH - 0.9), p);
+      track.pointAt(d, side * (off - 2), p);
       heads.push({ x: p.x, y: 7.0, z: p.z, rotY: rot, sx: 0.7, sy: 0.14, sz: 0.3 });
       pools.push({ x: p.x, y: 0.07, z: p.z, sx: 6.5, sy: 1, sz: 6.5 });
     }
     return { poles, arms, heads, pools };
-  }, [track, every]);
+  }, [track, every, off]);
   const box = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const cyl = useMemo(() => new THREE.CylinderGeometry(1, 1.4, 1, 6), []);
   const mat = useMemo(() => flat(), []);

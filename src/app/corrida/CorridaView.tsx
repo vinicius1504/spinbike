@@ -10,6 +10,7 @@ import { DIFFICULTY, RaceSim, type Difficulty } from "@/lib/race";
 import { saveWorkout } from "@/lib/history";
 import { fmtDistance, fmtSpeed, fmtTime } from "@/lib/format";
 import { Track, WORLDS, type TimeOfDay, type WorldId } from "@/three/track";
+import { setSceneDensity, type Quality } from "@/three/kit";
 import s from "./corrida.module.css";
 
 const RaceScene = dynamic(() => import("@/three/RaceScene"), {
@@ -18,9 +19,9 @@ const RaceScene = dynamic(() => import("@/three/RaceScene"), {
 });
 
 type Mode = "corrida" | "passeio";
-type Setup = { world: WorldId; time: TimeOfDay; mode: Mode; lengthKm: number; difficulty: Difficulty; bots: number };
+type Setup = { world: WorldId; time: TimeOfDay; mode: Mode; lengthKm: number; difficulty: Difficulty; bots: number; dogs: "nao" | "sim"; quality: Quality };
 
-const DEFAULT_SETUP: Setup = { world: "cidade", time: "dia", mode: "corrida", lengthKm: 5, difficulty: "medio", bots: 3 };
+const DEFAULT_SETUP: Setup = { world: "cidade", time: "dia", mode: "corrida", lengthKm: 5, difficulty: "medio", bots: 3, dogs: "sim", quality: "auto" };
 const PREF_KEY = "spinbike.corrida.v1";
 
 function readSetup(): Setup {
@@ -48,10 +49,13 @@ export function CorridaView() {
     } catch {
       /* ignora */
     }
+    // modo leve: menos objetos de cenário
+    setSceneDensity(cfg.quality === "leve" ? 0.5 : 1);
     const sim = new RaceSim({
       lengthM: cfg.mode === "corrida" ? cfg.lengthKm * 1000 : null,
       bots: cfg.mode === "corrida" ? cfg.bots : 0,
       difficulty: cfg.difficulty,
+      dogs: cfg.dogs === "sim",
     });
     setRunning({ sim, setup: cfg, key: Date.now() });
   }, []);
@@ -62,7 +66,7 @@ export function CorridaView() {
 
   return (
     <main className={s.page}>
-      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} />
+      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} quality={running.setup.quality} />
       <RaceHud
         sim={running.sim}
         setup={running.setup}
@@ -130,6 +134,25 @@ function SetupScreen({ setup, onChange, onStart }: { setup: Setup; onChange: (fn
             <Choice label="Quantos" value={setup.bots} onPick={set("bots")} options={[1, 3, 5].map((n) => ({ v: n, label: String(n) }))} />
           </div>
         )}
+        <Choice
+          label="Cachorros"
+          value={setup.dogs}
+          onPick={set("dogs")}
+          options={[
+            { v: "sim", label: "Jacan e Zarah", text: setup.mode === "corrida" ? "O salsicha e a pit monster entram na disputa" : "O salsicha e a pit monster correm do seu lado" },
+            { v: "nao", label: "Sem cachorros" },
+          ]}
+        />
+        <Choice
+          label="Gráficos"
+          value={setup.quality}
+          onPick={set("quality")}
+          options={[
+            { v: "auto", label: "Automático", text: "Reduz sombras e resolução se começar a travar" },
+            { v: "leve", label: "Leve", text: "Sem sombras e com menos cenário, para TV ou notebook fraco" },
+            { v: "alta", label: "Alto", text: "Sombras melhores e mais nitidez" },
+          ]}
+        />
         <div className={s.startRow}>
           <button type="button" className={`pill pill-accent ${s.startBtn}`} onClick={onStart}>
             Ir para a largada

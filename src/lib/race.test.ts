@@ -40,4 +40,21 @@ describe("RaceSim", () => {
     for (let i = 0; i < 10000; i++) sim.step(0.1, 30);
     expect(sim.finished).toBe(false);
   });
+
+  it("cachorros entram na corrida com nome e tipo", () => {
+    const sim = new RaceSim({ lengthM: 2000, bots: 1, difficulty: "medio", seed: 2, dogs: true });
+    expect(sim.racers.map((r) => r.name)).toEqual(expect.arrayContaining(["Jacan", "Zarah"]));
+    expect(sim.racers.find((r) => r.name === "Jacan")?.kind).toBe("salsicha");
+    expect(sim.racers.find((r) => r.name === "Zarah")?.kind).toBe("pitmonster");
+    for (let i = 0; i < 600; i++) sim.step(0.1, 20);
+    expect(sim.racers.every((r) => r.distanceM > 100)).toBe(true);
+  });
+
+  it("no passeio os cachorros acompanham você e param junto", () => {
+    const sim = new RaceSim({ lengthM: null, bots: 0, difficulty: "medio", seed: 2, dogs: true });
+    for (let i = 0; i < 1200; i++) sim.step(0.1, 25);
+    for (const dog of sim.racers.filter((r) => !r.isPlayer)) expect(Math.abs(dog.distanceM - sim.player.distanceM)).toBeLessThan(8);
+    for (let i = 0; i < 200; i++) sim.step(0.1, 0);
+    for (const dog of sim.racers.filter((r) => !r.isPlayer)) expect(dog.speedKmh).toBeLessThan(1);
+  });
 });

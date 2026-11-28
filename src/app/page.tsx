@@ -6,6 +6,7 @@ import { ConnectButton, ConnectionError } from "@/components/ConnectButton";
 import { FullscreenButton } from "@/components/TopBar";
 import { IconClock, IconFlag, IconLogo, IconPanel, IconScene } from "@/components/icons";
 import { useBike } from "@/components/BikeProvider";
+import { MusicPicker } from "@/components/Music";
 import { loadHistory } from "@/lib/history";
 import { fmtDate, fmtDistance, fmtTime } from "@/lib/format";
 import type { WorkoutSummary } from "@/lib/workout";
@@ -67,6 +68,8 @@ export default function Menu() {
           </Link>
         ))}
       </nav>
+
+      <MusicPicker />
 
       <footer className={s.footer}>
         {last ? (

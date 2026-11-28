@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconBack, IconExpand } from "./icons";
 import { ConnectButton } from "./ConnectButton";
+import { MusicPill } from "./Music";
 
 export function TopBar({
   backLabel = "Menu",
@@ -38,6 +39,7 @@ export function TopBar({
         </Link>
       )}
       <div style={{ display: "flex", gap: "calc(var(--u) * 0.8)", alignItems: "center", flexWrap: "wrap" }}>
+        <MusicPill />
         {children}
         <ConnectButton />
         <FullscreenButton />

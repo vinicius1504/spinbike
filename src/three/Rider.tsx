@@ -159,6 +159,9 @@ export const Rider = forwardRef<RiderHandle, { color: string; night?: boolean }>
       <mesh geometry={unitBox} material={mats.tail} position={[0, 0.8, -0.29]} scale={[0.04, 0.04, 0.03]} />
       <mesh geometry={unitBox} material={mats.head} position={[0, 0.9, 0.44]} scale={[0.05, 0.04, 0.03]} />
 
+      {/* garrafinha no quadro */}
+      <Tube a={[0, 0.43, 0.09]} b={[0, 0.57, 0.2]} r={0.034} material={mats.helmet} />
+      <Tube a={[0, 0.57, 0.2]} b={[0, 0.6, 0.225]} r={0.02} material={mats.dark} />
       {/* pedivela + pedais */}
       <group ref={crankG} position={BB}>
         <Tube a={[-0.09, 0, 0]} b={[0.09, 0, 0]} r={0.018} material={mats.metal} />
@@ -186,12 +189,22 @@ export const Rider = forwardRef<RiderHandle, { color: string; night?: boolean }>
         </mesh>
         <mesh geometry={unitBox} material={mats.jersey} position={[0, 1.5, 0.3]} scale={[0.05, 0.06, 0.3]} />
         <mesh geometry={unitBox} material={mats.dark} position={[0, 1.425, 0.405]} scale={[0.17, 0.045, 0.04]} />
+        {/* número nas costas e luvas */}
+        <mesh geometry={unitBox} material={mats.helmet} position={[0, 1.2, -0.07]} rotation-x={-0.66} scale={[0.17, 0.012, 0.14]} />
+        <mesh geometry={unitBox} material={mats.dark} position={[0, 1.207, -0.076]} rotation-x={-0.66} scale={[0.07, 0.012, 0.08]} />
+        {[-1, 1].map((sd) => (
+          <group key={sd}>
+            <mesh material={mats.dark} position={[sd * 0.21, 0.965, 0.47]} scale={[0.045, 0.04, 0.055]}>
+              <icosahedronGeometry args={[1, 0]} />
+            </mesh>
+          </group>
+        ))}
       </group>
       {[0, 1].map((i) => (
         <group key={i}>
           <mesh ref={(m) => { thigh.current[i] = m; }} geometry={unitCyl} material={mats.shorts} castShadow />
           <mesh ref={(m) => { shin.current[i] = m; }} geometry={unitCyl} material={mats.skin} castShadow />
-          <mesh ref={(m) => { foot.current[i] = m; }} geometry={unitBox} material={mats.shoe} scale={[0.08, 0.06, 0.22]} />
+          <mesh ref={(m) => { foot.current[i] = m; }} geometry={unitBox} material={mats.shoe} scale={[0.085, 0.07, 0.24]} castShadow />
         </group>
       ))}
     </group>

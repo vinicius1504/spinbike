@@ -68,9 +68,14 @@ Dá para adicionar outros serviços pelo bloco **Adicionar** (ficam salvos neste
 
 ## Notebook como "TV" (Linux Mint)
 
-Scripts em `notebook/`:
+Scripts em `notebook/` (rode como seu usuário; eles pedem `sudo` quando precisam):
 
-- `1-diagnostico.sh`: só lê e mostra o que o notebook tem (memória, Bluetooth, toque, navegadores, inicialização).
-- `2-configurar.sh`: instala o XFCE e o Google Chrome, ativa zram, login automático no XFCE e abre o app em
-  tela cheia ao ligar (Chrome `--kiosk` com Web Bluetooth e sem bloqueio de abas), sem suspensão nem protetor de tela.
-  Rode como seu usuário (ele pede `sudo` quando precisa). Endereço do app: `APP_URL=https://... bash notebook/2-configurar.sh`.
+1. `1-diagnostico.sh`: só lê e mostra o que o notebook tem (memória, Bluetooth, toque, navegadores, inicialização).
+2. `2-configurar.sh`: Google Chrome, Bluetooth, zram, Onboard, login automático e o app em tela cheia ao ligar
+   (Chrome `--kiosk` com Web Bluetooth, lembrando a bike e sem bloqueio de abas), sem suspensão, protetor,
+   bloqueio de tela nem suspensão ao fechar a tampa. Usa o **Cinnamon** por padrão; `SESSAO=xfce` instala e usa o XFCE.
+   Endereço do app: `APP_URL=https://... bash notebook/2-configurar.sh` (padrão `http://localhost:3000`).
+3. `3-servico-local.sh`: sobe o app local (porta 3000) junto com o login e reinicia se cair. Dispensável se usar a Vercel.
+4. `atualizar.sh`: `git pull`, build e reinício do app local.
+
+Manutenção: `touch ~/.spinbike-manutencao` e Alt+F4 fecha o Chrome sem ele reabrir.

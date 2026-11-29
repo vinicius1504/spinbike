@@ -43,3 +43,15 @@ export const IconLogo = ({ size = 40 }: P) => (
     <path d="M20 8v12l8 5" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
   </svg>
 );
+export const IconHome = ({ size }: P) => (
+  <svg {...base(size)}><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg>
+);
+export const IconBar = ({ size }: P) => (
+  <svg {...base(size)}><rect x="2" y="9" width="20" height="6" rx="2" /></svg>
+);
+export const IconBox = ({ size }: P) => (
+  <svg {...base(size)}><rect x="4" y="6" width="16" height="12" rx="2" /></svg>
+);
+export const IconPlus = ({ size }: P) => (
+  <svg {...base(size)}><path d="M12 5v14M5 12h14" /></svg>
+);

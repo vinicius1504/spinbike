@@ -42,3 +42,25 @@ npm test
 
 Importe o repositório na Vercel; não precisa de configuração. Web Bluetooth exige HTTPS, que a Vercel já fornece.
 Vídeos grandes em `public/videos` entram no deploy: prefira arquivos leves ou abra o vídeo do computador.
+
+## Assistir enquanto pedala
+
+No Início, a seção **Assistir enquanto pedala** abre YouTube, Netflix, Prime Video etc. numa aba por cima do app
+e põe o painel numa janelinha flutuante. Na janelinha:
+
+- **Início** fecha o streaming e volta para o Início do app;
+- o botão de formato troca entre **caixa** (480×270) e **barra comprida** (960×120);
+- o botão de tela cheia fecha o streaming e traz o app de volta.
+
+Netflix, Prime, Disney+ e Max precisam do **Google Chrome** (o Chromium não traz o Widevine).
+Fora do modo quiosque o Chrome pode bloquear a aba nova; nesse caso a janelinha mostra um botão "Abrir …".
+Dá para adicionar outros serviços pelo bloco **Adicionar** (ficam salvos neste aparelho).
+
+## Notebook como "TV" (Linux Mint)
+
+Scripts em `notebook/`:
+
+- `1-diagnostico.sh`: só lê e mostra o que o notebook tem (memória, Bluetooth, toque, navegadores, inicialização).
+- `2-configurar.sh`: instala o XFCE e o Google Chrome, ativa zram, login automático no XFCE e abre o app em
+  tela cheia ao ligar (Chrome `--kiosk` com Web Bluetooth e sem bloqueio de abas), sem suspensão nem protetor de tela.
+  Rode como seu usuário (ele pede `sudo` quando precisa). Endereço do app: `APP_URL=https://... bash notebook/2-configurar.sh`.

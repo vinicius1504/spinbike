@@ -1,16 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { MiniPanel } from "./MiniPanel";
+import type { StreamingService } from "@/lib/streaming";
 
 type DocPip = {
   requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
   window: Window | null;
 };
 
+export type PipLayout = "box" | "bar";
+
+/** Tamanho do conteúdo de cada formato. A barra tem a altura mínima que cabe a faixa de título do Chrome. */
+export const PIP_SIZES: Record<PipLayout, { width: number; height: number }> = {
+  box: { width: 480, height: 270 },
+  bar: { width: 960, height: 120 },
+};
+
+const LAYOUT_KEY = "spinbike.pipLayout";
+
 function getDocPip(): DocPip | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture ?? null;
+}
+
+function readLayout(): PipLayout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "bar" ? "bar" : "box";
+  } catch {
+    return "box";
+  }
 }
 
 /** Copia o CSS da página (fontes, tokens, módulos) para a janela flutuante. */
@@ -40,42 +61,193 @@ function copyStyles(target: Window) {
   target.document.body.style.background = "var(--bg)";
 }
 
+type PipCtx = {
+  supported: boolean;
+  isOpen: boolean;
+  layout: PipLayout;
+  /** serviço aberto agora numa aba própria (null se nenhum) */
+  watching: StreamingService | null;
+  /** serviço que o navegador não deixou abrir sozinho: a janelinha mostra um botão para abrir */
+  pending: StreamingService | null;
+  open: (layout?: PipLayout) => Promise<boolean>;
+  close: () => void;
+  setLayout: (l: PipLayout) => void;
+  /** abre a janelinha e o streaming numa aba nova, por cima do app */
+  watch: (svc: StreamingService) => Promise<void>;
+  openPending: () => void;
+  /** fecha o streaming e a janelinha e volta para o Início do app */
+  goHome: () => void;
+  /** fecha a janelinha e traz o app de volta para a frente na tela atual */
+  expand: () => void;
+};
+
+const Ctx = createContext<PipCtx | null>(null);
+
 /**
  * Janela flutuante "sempre por cima" (Document Picture-in-Picture, Chrome/Edge 116+).
- * Serve para deixar o painel numa telinha enquanto você assiste outra coisa.
+ * Fica no layout (e não em cada tela) para continuar aberta ao trocar de tela
+ * e enquanto um streaming roda em outra aba.
  */
-export function usePip() {
+export function PipProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [pipWin, setPipWin] = useState<Window | null>(null);
   const [supported, setSupported] = useState(false);
+  const [layout, setLayoutState] = useState<PipLayout>("box");
+  const [watching, setWatching] = useState<StreamingService | null>(null);
+  const [pending, setPending] = useState<StreamingService | null>(null);
+  const tabRef = useRef<Window | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- só dá pra checar no navegador
+    /* eslint-disable react-hooks/set-state-in-effect -- só dá pra checar no navegador */
     setSupported(!!getDocPip());
+    setLayoutState(readLayout());
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  const open = useCallback(async () => {
-    const api = getDocPip();
-    if (!api) return;
-    if (api.window) {
-      api.window.focus();
-      return;
-    }
-    const w = await api.requestWindow({ width: 480, height: 270 });
-    copyStyles(w);
-    w.document.title = "SpinBike";
-    w.addEventListener("pagehide", () => setPipWin(null));
-    setPipWin(w);
-  }, []);
+  // percebe quando a pessoa fecha a aba do streaming por conta própria
+  useEffect(() => {
+    if (!watching) return;
+    const t = setInterval(() => {
+      if (tabRef.current?.closed) {
+        tabRef.current = null;
+        setWatching(null);
+      }
+    }, 1500);
+    return () => clearInterval(t);
+  }, [watching]);
+
+  const open = useCallback(
+    async (l?: PipLayout) => {
+      const api = getDocPip();
+      if (!api) return false;
+      if (api.window) {
+        api.window.focus();
+        return true;
+      }
+      try {
+        const w = await api.requestWindow(PIP_SIZES[l ?? layout]);
+        copyStyles(w);
+        w.document.title = "SpinBike";
+        w.addEventListener("pagehide", () => setPipWin(null));
+        setPipWin(w);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [layout],
+  );
 
   const close = useCallback(() => {
-    pipWin?.close();
+    getDocPip()?.window?.close();
     setPipWin(null);
-  }, [pipWin]);
+  }, []);
 
-  const Portal = useCallback(
-    ({ children }: { children: ReactNode }) => (pipWin ? createPortal(children, pipWin.document.body) : null),
+  const setLayout = useCallback(
+    (l: PipLayout) => {
+      setLayoutState(l);
+      try {
+        localStorage.setItem(LAYOUT_KEY, l);
+      } catch {
+        /* segue sem guardar */
+      }
+      if (pipWin) {
+        // a janela tem bordas e faixa de título: soma a diferença atual entre fora e dentro
+        const dw = pipWin.outerWidth - pipWin.innerWidth;
+        const dh = pipWin.outerHeight - pipWin.innerHeight;
+        try {
+          pipWin.resizeTo(PIP_SIZES[l].width + dw, PIP_SIZES[l].height + dh);
+        } catch {
+          /* o navegador não deixou: a pessoa pode arrastar a borda */
+        }
+      }
+    },
     [pipWin],
   );
 
-  return { supported, isOpen: !!pipWin, open, close, Portal };
+  const launchTab = useCallback((svc: StreamingService) => {
+    // sem "noopener" para guardar a referência e poder fechar a aba no botão Início
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) return false;
+    try {
+      tab.opener = null; // o site do streaming não consegue mexer no app
+    } catch {
+      /* ignora */
+    }
+    tab.location.href = svc.url;
+    tabRef.current = tab;
+    setWatching(svc);
+    setPending(null);
+    return true;
+  }, []);
+
+  const watch = useCallback(
+    async (svc: StreamingService) => {
+      const hasPip = await open();
+      // a janelinha usa o "clique" da pessoa; no quiosque o Chrome abre a aba mesmo assim
+      // (--disable-popup-blocking). Fora dele, a janelinha mostra um botão para abrir.
+      if (!launchTab(svc)) {
+        if (hasPip) setPending(svc);
+        else window.location.href = svc.url;
+      }
+    },
+    [open, launchTab],
+  );
+
+  const openPending = useCallback(() => {
+    if (pending) launchTab(pending);
+  }, [pending, launchTab]);
+
+  const bringBack = useCallback(() => {
+    try {
+      tabRef.current?.close();
+    } catch {
+      /* ignora */
+    }
+    tabRef.current = null;
+    setWatching(null);
+    setPending(null);
+    window.focus();
+    close();
+  }, [close]);
+
+  const goHome = useCallback(() => {
+    bringBack();
+    router.push("/");
+  }, [bringBack, router]);
+
+  const expand = useCallback(() => {
+    bringBack();
+  }, [bringBack]);
+
+  const value = useMemo<PipCtx>(
+    () => ({
+      supported,
+      isOpen: !!pipWin,
+      layout,
+      watching,
+      pending,
+      open,
+      close,
+      setLayout,
+      watch,
+      openPending,
+      goHome,
+      expand,
+    }),
+    [supported, pipWin, layout, watching, pending, open, close, setLayout, watch, openPending, goHome, expand],
+  );
+
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {pipWin && createPortal(<MiniPanel />, pipWin.document.body)}
+    </Ctx.Provider>
+  );
+}
+
+export function usePip() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("usePip precisa estar dentro de <PipProvider>");
+  return ctx;
 }

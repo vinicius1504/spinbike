@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Inter } from "next/font/google";
 import { BikeProvider } from "@/components/BikeProvider";
 import { SpotifyProvider } from "@/components/SpotifyProvider";
+import { PipProvider } from "@/components/usePip";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="pt-BR" className={`${inter.variable} ${barlow.variable}`}>
       <body>
         <BikeProvider>
-          <SpotifyProvider>{children}</SpotifyProvider>
+          <SpotifyProvider>
+            <PipProvider>{children}</PipProvider>
+          </SpotifyProvider>
         </BikeProvider>
       </body>
     </html>

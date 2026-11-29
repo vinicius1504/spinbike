@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { TopBar } from "@/components/TopBar";
 import { LiveMetrics } from "@/components/LiveMetrics";
-import { MiniPanel } from "@/components/MiniPanel";
 import { AutoSavedBanner, FinishButton, WorkoutState } from "@/components/WorkoutControls";
 import { IconPip } from "@/components/icons";
 import { usePip } from "@/components/usePip";
@@ -36,7 +35,7 @@ export default function PainelPage() {
           <p className={s.pipText}>
             Pode abrir sua série em outra aba ou app: a janelinha fica por cima. Tempo atual {fmtTime(snap.live.elapsedS)}.
           </p>
-          <button type="button" className="pill pill-accent" onClick={pip.close}>
+          <button type="button" className="pill pill-accent" onClick={pip.expand}>
             Voltar para tela cheia
           </button>
         </section>
@@ -49,9 +48,6 @@ export default function PainelPage() {
         {snap.status === "demo" && <span>Modo demonstração: números simulados</span>}
       </footer>
 
-      <pip.Portal>
-        <MiniPanel onExpand={() => { window.focus(); pip.close(); }} />
-      </pip.Portal>
       <AutoSavedBanner />
     </main>
   );

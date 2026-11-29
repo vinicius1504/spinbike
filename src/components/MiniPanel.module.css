@@ -1,18 +1,28 @@
+/* ---------- formato caixa (padrão, ~16:9) ---------- */
 .root {
   height: 100vh;
   box-sizing: border-box;
-  padding: 3.8vw 4.6vw;
+  padding: 3.4vw 4.2vw;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
-  display: flex;
-  flex-direction: column;
-  gap: 2vw;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "top top"
+    "cad hr"
+    "bottom bottom";
+  column-gap: 2vw;
+  row-gap: 1.6vw;
+  position: relative;
 }
 .top {
+  grid-area: top;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 .status {
   display: flex;
@@ -20,10 +30,32 @@
   gap: 8px;
   font-size: max(12px, 2.8vw);
   color: var(--muted);
+  white-space: nowrap;
 }
-.expand {
-  width: 32px;
-  height: 32px;
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.home {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 0;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.home:hover {
+  background: var(--accent-hover);
+}
+.round {
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--line-strong);
   background: transparent;
@@ -32,13 +64,16 @@
   justify-content: center;
   cursor: pointer;
 }
-.main {
-  flex-grow: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
+.round:hover {
+  border-color: var(--accent);
 }
-.right {
+.cadBox {
+  grid-area: cad;
+  align-self: end;
+}
+.hrBox {
+  grid-area: hr;
+  align-self: end;
   text-align: right;
 }
 .label {
@@ -52,15 +87,15 @@
   align-items: baseline;
   gap: 6px;
 }
-.right .row {
+.hrBox .row {
   justify-content: flex-end;
 }
 .cad {
-  font-size: 22vw;
+  font-size: 20vw;
   color: var(--accent);
 }
 .hr {
-  font-size: 13vw;
+  font-size: 12vw;
   color: var(--heart);
 }
 .unitBig {
@@ -70,10 +105,112 @@
   font-size: 3.2vw;
 }
 .bottom {
+  grid-area: bottom;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   border-top: 1px solid var(--line);
   padding-top: 2vw;
   font-size: 5.4vw;
+}
+.pending {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay);
+  z-index: 2;
+}
+.openSvc {
+  min-height: 56px;
+  padding: 0 28px;
+  border-radius: 28px;
+  border: 0;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+/* ---------- formato barra comprida (bem mais larga que alta) ---------- */
+@media (min-aspect-ratio: 3/1) {
+  .root {
+    display: flex;
+    align-items: center;
+    gap: 2.2vw;
+    padding: 0 2vw;
+  }
+  /* a linha de cima se desmancha: Início à esquerda, botões redondos à direita */
+  .top,
+  .actions {
+    display: contents;
+  }
+  .status,
+  .label {
+    display: none;
+  }
+  .home {
+    order: 0;
+    flex-shrink: 0;
+  }
+  .cadBox {
+    order: 1;
+    flex-shrink: 0;
+    align-self: center;
+  }
+  .root::before {
+    content: "";
+    order: 2;
+    flex-shrink: 0;
+    width: 1px;
+    height: 54vh;
+    background: var(--line-strong);
+  }
+  .hrBox {
+    order: 3;
+    align-self: center;
+    text-align: left;
+  }
+  .hrBox .row {
+    justify-content: flex-start;
+  }
+  .bottom {
+    order: 4;
+    flex-grow: 1;
+    display: flex;
+    justify-content: space-around;
+    gap: 2vw;
+    border-top: 0;
+    padding-top: 0;
+    font-size: 34vh;
+  }
+  .round {
+    order: 5;
+    flex-shrink: 0;
+  }
+  .row,
+  .bottom > span {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .cadBox .num,
+  .hrBox .num,
+  .bottom .num {
+    line-height: 1;
+  }
+  .cad {
+    font-size: 58vh;
+  }
+  .unitBig {
+    font-size: 18vh;
+  }
+  .hr {
+    font-size: 34vh;
+  }
+  .unitSmall {
+    font-size: 14vh;
+  }
 }

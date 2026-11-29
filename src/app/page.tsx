@@ -8,16 +8,18 @@ import { IconClock, IconFlag, IconLogo, IconPanel, IconScene } from "@/component
 import { useBike } from "@/components/BikeProvider";
 import { MusicPicker } from "@/components/Music";
 import { StreamingRow } from "@/components/StreamingRow";
+import { Splash } from "@/components/Splash";
+import { Clock } from "@/components/Clock";
 import { loadHistory } from "@/lib/history";
 import { fmtDate, fmtDistance, fmtTime } from "@/lib/format";
 import type { WorkoutSummary } from "@/lib/workout";
 import s from "./page.module.css";
 
 const MODES = [
-  { href: "/painel", title: "Painel", text: "Só os números, grandes. Dá pra virar janelinha flutuante.", Icon: IconPanel },
-  { href: "/cenario", title: "Cenário", text: "Vídeo de estrada que anda no ritmo da sua pedalada.", Icon: IconScene },
-  { href: "/corrida", title: "Corrida 3D", text: "Cidade, floresta ou campo, de dia ou de noite, contra bots ou em passeio livre.", Icon: IconFlag },
-  { href: "/historico", title: "Histórico", text: "Treinos salvos neste aparelho.", Icon: IconClock },
+  { href: "/painel", title: "Painel", text: "Números grandes", Icon: IconPanel },
+  { href: "/cenario", title: "Cenário", text: "Estrada no seu ritmo", Icon: IconScene },
+  { href: "/corrida", title: "Corrida 3D", text: "Contra bots ou passeio", Icon: IconFlag },
+  { href: "/historico", title: "Histórico", text: "Treinos salvos aqui", Icon: IconClock },
 ] as const;
 
 export default function Menu() {
@@ -43,17 +45,18 @@ export default function Menu() {
         <div className={s.headerRight}>
           <ConnectButton />
           <FullscreenButton />
+          <Clock className={s.clock} />
         </div>
       </header>
 
       <section className={s.hero}>
-        <h1 className={s.title}>Bora pedalar.</h1>
+        <h1 className={s.title}>Treinar</h1>
         <p className={s.subtitle}>
           {snap.status === "unsupported"
             ? "Este navegador não tem Bluetooth. Abra no Chrome ou no Edge."
             : offline
               ? "Ligue a bike, feche o app FitShow e clique em Conectar bike."
-              : "Escolha como quer treinar hoje."}
+              : "Bora pedalar. Escolha como quer treinar hoje."}
         </p>
         <ConnectionError />
       </section>
@@ -92,6 +95,7 @@ export default function Menu() {
           </button>
         )}
       </footer>
+      <Splash />
     </main>
   );
 }

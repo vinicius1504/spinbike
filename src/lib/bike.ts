@@ -137,18 +137,61 @@ export class BikeClient {
     }
   }
 
-  /** Tenta reconectar sem seletor numa bike já autorizada (Chrome com getDevices). */
-  async restore() {
-    if (!this.supported || this.snap.status !== "idle") return;
+  /**
+   * Bike já autorizada neste navegador (Chrome com getDevices; no Linux precisa da flag
+   * WebBluetoothNewPermissionsBackend). null = o navegador não sabe responder.
+   */
+  async findRemembered(): Promise<BluetoothDevice | null | undefined> {
+    if (!this.supported) return undefined;
     const bt = navigator.bluetooth as Bluetooth & { getDevices?: () => Promise<BluetoothDevice[]> };
-    if (!bt.getDevices) return;
+    if (!bt.getDevices) return undefined;
     try {
       const devices = await bt.getDevices();
-      const bike = devices.find((d) => (d.name ?? "").toUpperCase().startsWith(NAME_PREFIX));
-      if (bike) await this.attach(bike);
+      return devices.find((d) => (d.name ?? "").toUpperCase().startsWith(NAME_PREFIX)) ?? null;
     } catch {
+      return undefined;
+    }
+  }
+
+  /** Tenta reconectar sem seletor numa bike já autorizada. */
+  async restore() {
+    if (!this.supported || this.snap.status !== "idle") return;
+    const bike = await this.findRemembered();
+    if (!bike) return;
+    try {
+      await this.attach(bike);
+    } catch {
+      // bike desligada ou longe: volta a "idle" e o próximo ciclo tenta de novo
       this.set({ status: "idle" });
     }
+  }
+
+  private autoTimer: ReturnType<typeof setTimeout> | null = null;
+  private restoring = false;
+
+  /**
+   * Modo TV: enquanto não houver conexão, tenta a bike conhecida a cada `everyMs`.
+   * Para quando a pessoa desconecta pelo botão; volta quando ela conecta de novo.
+   */
+  startAutoRestore(everyMs = 8000) {
+    if (this.autoTimer || typeof window === "undefined") return;
+    const tick = async () => {
+      if (!this.manualDisconnect && this.snap.status === "idle" && !this.restoring) {
+        this.restoring = true;
+        try {
+          await this.restore();
+        } finally {
+          this.restoring = false;
+        }
+      }
+      this.autoTimer = setTimeout(tick, everyMs);
+    };
+    this.autoTimer = setTimeout(tick, 0);
+  }
+
+  stopAutoRestore() {
+    if (this.autoTimer) clearTimeout(this.autoTimer);
+    this.autoTimer = null;
   }
 
   disconnect() {

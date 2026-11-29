@@ -60,9 +60,10 @@ export function BikeProvider({ children }: { children: ReactNode }) {
     return summary;
   }, []);
 
-  // tenta reconectar numa bike já autorizada ao abrir o app
+  // modo TV: fica tentando a bike já autorizada até conectar (ligou o notebook, ligou a bike)
   useEffect(() => {
-    void bike.restore();
+    bike.startAutoRestore();
+    return () => bike.stopAutoRestore();
   }, [bike]);
 
   // alimenta o treino com cada leitura da bike

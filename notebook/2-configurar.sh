@@ -50,6 +50,7 @@ P=~/.config/google-chrome/Default/Preferences
 while true; do                                    # se o Chrome fechar, abre de novo
   google-chrome --kiosk "$APP_URL" \\
     --enable-experimental-web-platform-features \\
+    --enable-features=WebBluetoothNewPermissionsBackend \\
     --disable-popup-blocking \\
     --noerrdialogs --disable-session-crashed-bubble --disable-infobars \\
     --no-first-run --password-store=basic --check-for-update-interval=31536000

@@ -43,6 +43,16 @@ npm test
 Importe o repositório na Vercel; não precisa de configuração. Web Bluetooth exige HTTPS, que a Vercel já fornece.
 Vídeos grandes em `public/videos` entram no deploy: prefira arquivos leves ou abra o vídeo do computador.
 
+## Modo TV
+
+- **Abertura**: ao abrir o app (uma vez por sessão) mostra se a internet e a bike estão ok e entra sozinha
+  quando a bike conecta. Dá para entrar sem a bike.
+- **Reconexão automática**: enquanto não houver conexão, o app tenta a bike já autorizada a cada 8 s
+  (ligou o notebook antes da bike, a bike desligou etc.). Para se você desconectar pelo botão.
+  No Linux o Chrome só lembra a bike com a flag `--enable-features=WebBluetoothNewPermissionsBackend`
+  (o script do quiosque já liga). Na primeira vez é preciso tocar em "Conectar bike" e escolher a WINNEK.
+- **Início**: Treinar (Painel, Cenário, Corrida 3D, Histórico) + Assistir enquanto pedala, com relógio.
+
 ## Assistir enquanto pedala
 
 No Início, a seção **Assistir enquanto pedala** abre YouTube, Netflix, Prime Video etc. numa aba por cima do app

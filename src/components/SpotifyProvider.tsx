@@ -33,6 +33,8 @@ type Ctx = {
   setShuffle: (v: boolean) => void;
   /** toca a playlist escolhida do começo */
   start: () => void;
+  /** escolhe e já toca (música, playlist ou álbum) */
+  play: (p: Playlist) => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
@@ -40,6 +42,14 @@ type Ctx = {
 
 const SpotifyCtx = createContext<Ctx | null>(null);
 const K_PREFS = "spinbike.spotify.prefs";
+
+function savePrefs(patch: { playlistId?: string | null; playlist?: Playlist | null; shuffle?: boolean }) {
+  try {
+    localStorage.setItem(K_PREFS, JSON.stringify({ ...JSON.parse(localStorage.getItem(K_PREFS) ?? "{}"), ...patch }));
+  } catch {
+    /* ignora */
+  }
+}
 
 function describe(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
@@ -131,6 +141,23 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
     }
   }, [selected, shuffle]);
 
+  const play = useCallback(
+    async (p: Playlist) => {
+      setSelected(p);
+      savePrefs({ playlistId: p.id, playlist: p });
+      if (!deviceId.current) return;
+      try {
+        await player.current?.activateElement?.();
+        await playContext(deviceId.current, p.uri, shuffle);
+        started.current = true;
+        setError(null);
+      } catch (e) {
+        setError(describe(e));
+      }
+    },
+    [shuffle],
+  );
+
   // a música acompanha o treino: começa na primeira pedalada e pausa ao encerrar
   const startRef = useRef(start);
   useEffect(() => {
@@ -147,13 +174,6 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => player.current?.disconnect(), []);
 
-  const savePrefs = (patch: { playlistId?: string | null; playlist?: Playlist | null; shuffle?: boolean }) => {
-    try {
-      localStorage.setItem(K_PREFS, JSON.stringify({ ...JSON.parse(localStorage.getItem(K_PREFS) ?? "{}"), ...patch }));
-    } catch {
-      /* ignora */
-    }
-  };
 
   const value = useMemo<Ctx>(
     () => ({
@@ -188,6 +208,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
         savePrefs({ shuffle: v });
       },
       start: () => void start(),
+      play: (p) => void play(p),
       toggle: () => {
         if (!started.current) void start();
         else void player.current?.togglePlay().catch(() => {});
@@ -195,7 +216,7 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
       next: () => void player.current?.nextTrack().catch(() => {}),
       previous: () => void player.current?.previousTrack().catch(() => {}),
     }),
-    [status, error, playlists, selected, shuffle, track, paused, start],
+    [status, error, playlists, selected, shuffle, track, paused, start, play],
   );
 
   return <SpotifyCtx.Provider value={value}>{children}</SpotifyCtx.Provider>;

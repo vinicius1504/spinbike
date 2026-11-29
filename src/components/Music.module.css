@@ -217,3 +217,198 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* bloco na fileira de Assistir */
+.tileText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.tileSub {
+  font-size: calc(var(--u) * 0.9);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* modal */
+.modal {
+  width: min(1040px, calc(100vw - 32px));
+  height: min(660px, calc(100vh - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+.modalHead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 18px 14px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.modalHead .title {
+  margin: 0;
+}
+.modalHead .search {
+  flex: 1;
+  width: auto;
+}
+.close {
+  margin-left: auto;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.close:hover {
+  border-color: var(--accent);
+}
+.modalBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.blockTitle {
+  margin: 0;
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: 24px;
+}
+.tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .tracks {
+    grid-template-columns: 1fr;
+  }
+}
+.track {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+}
+.track:hover {
+  border-color: var(--accent);
+}
+.playMark {
+  margin-left: auto;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.card:hover {
+  border-color: var(--accent);
+}
+.cardCover {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--line);
+  margin-bottom: 4px;
+}
+.card .itemName,
+.card .itemSub {
+  max-width: 100%;
+}
+.card .itemSub {
+  font-size: 14px;
+}
+.modalFoot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 12px 18px 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.footInfo {
+  flex: 1;
+  min-width: 200px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.modalFoot .link {
+  margin-left: 0;
+}

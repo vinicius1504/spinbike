@@ -1,8 +1,8 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- capas vêm do CDN do Spotify, em tamanhos pequenos */
-import { useEffect, useState } from "react";
-import { searchContexts, type Playlist } from "@/lib/spotify";
+import { useEffect, useRef, useState } from "react";
+import { searchCatalog, type Playlist, type SearchResults } from "@/lib/spotify";
 import { useSpotify } from "./SpotifyProvider";
 import s from "./Music.module.css";
 
@@ -29,13 +29,43 @@ const IconNote = () => (
   </svg>
 );
 
-/** Bloco do menu: conectar o Spotify e escolher (ou buscar) a playlist do treino. */
-export function MusicPicker() {
+const IconClose = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+);
+
+/** Bloco "Spotify" na fileira de Assistir: abre o modal de música. Some se o app não tiver Client ID. */
+export function SpotifyTile({ className, toneClassName, nameClassName }: { className: string; toneClassName: string; nameClassName: string }) {
   const sp = useSpotify();
+  const [open, setOpen] = useState(false);
+  if (sp.status === "unconfigured") return null;
+  const sub = sp.track ? sp.track.name : sp.selected ? sp.selected.name : sp.status === "ready" ? "Escolher música" : "Conectar";
+  return (
+    <>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
+        <span className={toneClassName} style={{ background: "var(--accent)" }} />
+        <span className={s.tileText}>
+          <span className={nameClassName}>Spotify</span>
+          <span className={s.tileSub}>{sub}</span>
+        </span>
+      </button>
+      {open && <SpotifyModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Modal de música: busca músicas, playlists e álbuns; mostra suas playlists; toca na hora. */
+export function SpotifyModal({ onClose }: { onClose: () => void }) {
+  const sp = useSpotify();
+  const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Playlist[] | null>(null);
+  const [results, setResults] = useState<SearchResults | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
 
   // busca com um pequeno atraso, cancelando a anterior enquanto a pessoa digita
   useEffect(() => {
@@ -44,7 +74,7 @@ export function MusicPicker() {
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      searchContexts(q, ctl.signal)
+      searchCatalog(q, ctl.signal)
         .then((r) => {
           setResults(r);
           setSearchError(null);
@@ -62,85 +92,135 @@ export function MusicPicker() {
     };
   }, [query]);
 
-  if (sp.status === "unconfigured") return null;
-
   const isSearch = query.trim().length >= 2;
-  const mine = sp.selected && !sp.playlists.some((p) => p.id === sp.selected!.id) ? [sp.selected, ...sp.playlists] : sp.playlists;
-  const list = isSearch ? (results ?? []) : mine;
+  const mine = sp.selected && sp.selected.kind !== "track" && !sp.playlists.some((p) => p.id === sp.selected!.id) ? [sp.selected, ...sp.playlists] : sp.playlists;
+
+  const card = (p: Playlist) => {
+    const on = sp.selected?.id === p.id;
+    return (
+      <li key={p.uri}>
+        <button type="button" className={`${s.card} ${on ? s.itemOn : ""}`} aria-pressed={on} onClick={() => sp.select(on ? null : p)}>
+          {p.image ? <img src={p.image} alt="" className={s.cardCover} loading="lazy" /> : <span className={s.cardCover} />}
+          <span className={s.itemName}>{p.name}</span>
+          <span className={s.itemSub}>{p.detail ?? (p.tracks !== null ? `${p.tracks} músicas` : "Playlist")}</span>
+        </button>
+      </li>
+    );
+  };
 
   return (
-    <section className={s.picker} aria-label="Música do treino">
-      <div className={s.head}>
-        <span className={s.title}><IconNote /> Música</span>
-        {sp.status === "disconnected" && (
-          <button type="button" className="pill" onClick={sp.login}>Conectar Spotify</button>
-        )}
-        {sp.status === "connecting" && <span className={s.muted}>Conectando ao Spotify…</span>}
-        {sp.status === "error" && (
-          <>
-            <span className={s.error}>{sp.error}</span>
-            <button type="button" className="pill" onClick={sp.login}>Tentar de novo</button>
-          </>
-        )}
+    <dialog ref={ref} className={s.modal} onClose={onClose} aria-labelledby="spotify-titulo">
+      <div className={s.modalHead}>
+        <h2 id="spotify-titulo" className={s.title}><IconNote /> Spotify</h2>
         {sp.status === "ready" && (
+          <label className={s.search}>
+            <span className="sr-only">Buscar música, playlist ou álbum</span>
+            <IconSearch />
+            <input
+              type="search"
+              value={query}
+              placeholder="Buscar música, artista, playlist ou álbum"
+              autoFocus
+              onChange={(e) => {
+                const v = e.target.value;
+                setQuery(v);
+                if (v.trim().length < 2) {
+                  setResults(null);
+                  setSearching(false);
+                  setSearchError(null);
+                }
+              }}
+            />
+          </label>
+        )}
+        <button type="button" className={s.close} aria-label="Fechar" onClick={() => ref.current?.close()}>
+          <IconClose />
+        </button>
+      </div>
+
+      <div className={s.modalBody}>
+        {sp.status === "disconnected" && (
+          <div className={s.center}>
+            <p className={s.muted}>Entre na sua conta para escolher a música do treino (precisa de Spotify Premium).</p>
+            <button type="button" className="pill pill-accent" onClick={sp.login}>Conectar Spotify</button>
+          </div>
+        )}
+        {sp.status === "connecting" && <div className={s.center}><p className={s.muted}>Conectando ao Spotify…</p></div>}
+        {sp.status === "error" && (
+          <div className={s.center}>
+            <p className={s.error}>{sp.error}</p>
+            <button type="button" className="pill" onClick={sp.login}>Tentar de novo</button>
+          </div>
+        )}
+
+        {sp.status === "ready" && (sp.error || searchError) && <p className={s.error}>{searchError ?? sp.error}</p>}
+
+        {sp.status === "ready" && isSearch && (
           <>
-            <label className={s.search}>
-              <span className="sr-only">Buscar playlist ou álbum no Spotify</span>
-              <IconSearch />
-              <input
-                type="search"
-                value={query}
-                placeholder="Buscar playlist ou álbum"
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setQuery(v);
-                  if (v.trim().length < 2) {
-                    setResults(null);
-                    setSearching(false);
-                    setSearchError(null);
-                  }
-                }}
-              />
-            </label>
-            <label className={s.shuffle}>
-              <input type="checkbox" checked={sp.shuffle} onChange={(e) => sp.setShuffle(e.target.checked)} /> Aleatório
-            </label>
-            <button type="button" className={s.link} onClick={sp.logout}>Sair do Spotify</button>
+            {searching && !results && <p className={s.muted}>Buscando…</p>}
+            {results && results.tracks.length === 0 && results.contexts.length === 0 && <p className={s.muted}>Nada encontrado para “{query.trim()}”.</p>}
+            {results && results.tracks.length > 0 && (
+              <section className={s.block}>
+                <h3 className={s.blockTitle}>Músicas</h3>
+                <ul className={s.tracks}>
+                  {results.tracks.map((t) => {
+                    const on = sp.selected?.id === t.id;
+                    return (
+                      <li key={t.uri}>
+                        <button type="button" className={`${s.track} ${on ? s.itemOn : ""}`} onClick={() => sp.play(t)}>
+                          {t.image ? <img src={t.image} alt="" className={s.cover} loading="lazy" /> : <span className={s.cover} />}
+                          <span className={s.itemText}>
+                            <span className={s.itemName}>{t.name}</span>
+                            <span className={s.itemSub}>{t.detail}</span>
+                          </span>
+                          <span className={s.playMark} aria-hidden="true"><IconPlay /></span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+            {results && results.contexts.length > 0 && (
+              <section className={s.block}>
+                <h3 className={s.blockTitle}>Playlists e álbuns</h3>
+                <ul className={s.cards}>{results.contexts.map(card)}</ul>
+              </section>
+            )}
           </>
+        )}
+
+        {sp.status === "ready" && !isSearch && (
+          <section className={s.block}>
+            <h3 className={s.blockTitle}>Suas playlists</h3>
+            {mine.length === 0 ? <p className={s.muted}>Nenhuma playlist na sua conta. Use a busca.</p> : <ul className={s.cards}>{mine.map(card)}</ul>}
+          </section>
         )}
       </div>
+
       {sp.status === "ready" && (
-        <p className={s.hint}>
-          {isSearch
-            ? searching && !results
-              ? "Buscando…"
-              : `Resultados para “${query.trim()}”`
-            : sp.selected
-              ? `Escolhida: ${sp.selected.name}. Começa a tocar na primeira pedalada.`
-              : "Suas playlists. Escolha a do treino ou busque outra."}
-        </p>
-      )}
-      {sp.status === "ready" && (sp.error || searchError) && <p className={s.error}>{searchError ?? sp.error}</p>}
-      {sp.status === "ready" && (
-        <div className={s.list}>
-          {list.length === 0 && !searching && (
-            <span className={s.muted}>{isSearch ? "Nada encontrado." : "Nenhuma playlist na sua conta. Use a busca."}</span>
+        <div className={s.modalFoot}>
+          <span className={s.footInfo}>
+            {sp.track
+              ? `Tocando: ${sp.track.name} · ${sp.track.artist}`
+              : sp.selected?.kind === "track"
+                ? `Música: ${sp.selected.name}`
+                : sp.selected
+                  ? `Escolhida: ${sp.selected.name}. Começa na primeira pedalada.`
+                : "Escolha uma playlist ou toque numa música."}
+          </span>
+          <label className={s.shuffle}>
+            <input type="checkbox" checked={sp.shuffle} onChange={(e) => sp.setShuffle(e.target.checked)} /> Aleatório
+          </label>
+          <button type="button" className={s.link} onClick={sp.logout}>Sair do Spotify</button>
+          {sp.selected && (
+            <button type="button" className="pill pill-accent" onClick={() => (sp.track ? sp.toggle() : sp.start())}>
+              {sp.track ? (sp.paused ? <><IconPlay /> Tocar</> : <><IconPause /> Pausar</>) : <><IconPlay /> Tocar agora</>}
+            </button>
           )}
-          {list.map((p) => {
-            const on = sp.selected?.id === p.id;
-            return (
-              <button key={p.uri} type="button" className={`${s.item} ${on ? s.itemOn : ""}`} aria-pressed={on} onClick={() => sp.select(on ? null : p)}>
-                {p.image ? <img src={p.image} alt="" className={s.cover} loading="lazy" /> : <span className={s.cover} />}
-                <span className={s.itemText}>
-                  <span className={s.itemName}>{p.name}</span>
-                  <span className={s.itemSub}>{p.detail ?? (p.tracks !== null ? `${p.tracks} músicas` : "Playlist")}</span>
-                </span>
-              </button>
-            );
-          })}
         </div>
       )}
-    </section>
+    </dialog>
   );
 }
 

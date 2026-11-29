@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePip } from "./usePip";
 import { useBike } from "./BikeProvider";
 import { IconPlus } from "./icons";
+import { SpotifyTile } from "./Music";
 import {
   DEFAULT_SERVICES,
   loadCustomServices,
@@ -85,6 +86,9 @@ export function StreamingRow() {
             )}
           </li>
         ))}
+        <li className={s.item}>
+          <SpotifyTile className={s.tile} toneClassName={s.tone} nameClassName={s.name} />
+        </li>
         <li className={s.item}>
           <button type="button" className={`${s.tile} ${s.add}`} onClick={() => dialog.current?.showModal()}>
             <IconPlus size={24} />

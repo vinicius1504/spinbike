@@ -66,6 +66,11 @@ Netflix, Prime, Disney+ e Max precisam do **Google Chrome** (o Chromium não tra
 Fora do modo quiosque o Chrome pode bloquear a aba nova; nesse caso a janelinha mostra um botão "Abrir …".
 Dá para adicionar outros serviços pelo bloco **Adicionar** (ficam salvos neste aparelho).
 
+O bloco **Spotify** (aparece quando `NEXT_PUBLIC_SPOTIFY_CLIENT_ID` está configurado) abre um modal com busca de
+músicas, artistas, playlists e álbuns e a lista das suas playlists. Tocar numa música toca na hora; escolher uma
+playlist/álbum deixa pronta para começar na primeira pedalada (ou "Tocar agora"). Precisa de Spotify Premium, e o
+endereço `https://<seu-domínio>/spotify/callback` precisa estar nos Redirect URIs do app no painel do Spotify.
+
 ## Notebook como "TV" (Linux Mint)
 
 Scripts em `notebook/` (rode como seu usuário; eles pedem `sudo` quando precisam):

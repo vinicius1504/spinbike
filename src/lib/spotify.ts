@@ -27,7 +27,19 @@ export class SpotifyError extends Error {
   }
 }
 
-export type Playlist = { id: string; uri: string; name: string; image: string | null; tracks: number | null; /** "Álbum · Artista" ou dono da playlist, nos resultados de busca */ detail?: string };
+export type Playlist = {
+  id: string;
+  uri: string;
+  name: string;
+  image: string | null;
+  tracks: number | null;
+  /** "Álbum · Artista" ou dono da playlist, nos resultados de busca */
+  detail?: string;
+  /** o que é: playlist/álbum tocam como lista; música toca sozinha */
+  kind?: "playlist" | "album" | "track";
+};
+
+export type SearchResults = { tracks: Playlist[]; contexts: Playlist[] };
 
 function redirectUri() {
   return `${location.origin}/spotify/callback`;
@@ -155,33 +167,47 @@ export async function fetchPlaylists(): Promise<Playlist[]> {
     .map((p) => ({ id: p.id, uri: p.uri, name: p.name, image: p.images?.[0]?.url ?? null, tracks: p.tracks?.total ?? p.items?.total ?? null }));
 }
 
-/** Busca playlists e álbuns no catálogo do Spotify. */
-export async function searchContexts(query: string, signal?: AbortSignal): Promise<Playlist[]> {
+/** Busca músicas, playlists e álbuns no catálogo do Spotify. */
+export async function searchCatalog(query: string, signal?: AbortSignal): Promise<SearchResults> {
   type Img = { url: string }[] | null | undefined;
   type Raw = {
+    tracks?: { items: ({ id: string; uri: string; name: string; artists?: { name: string }[]; album?: { name?: string; images?: Img } } | null)[] };
     playlists?: { items: ({ id: string; uri: string; name: string; images?: Img; owner?: { display_name?: string }; tracks?: { total?: number } } | null)[] };
     albums?: { items: ({ id: string; uri: string; name: string; images?: Img; artists?: { name: string }[]; total_tracks?: number } | null)[] };
   };
-  const q = new URLSearchParams({ q: query, type: "playlist,album", limit: "10" });
+  const q = new URLSearchParams({ q: query, type: "track,playlist,album", limit: "10" });
   const data = await api<Raw>(`/search?${q}`, { signal });
-  const playlists = (data?.playlists?.items ?? [])
+  const tracks: Playlist[] = (data?.tracks?.items ?? [])
+    .filter((t): t is NonNullable<typeof t> => !!t)
+    .map((t) => ({
+      id: t.id,
+      uri: t.uri,
+      name: t.name,
+      image: t.album?.images?.[t.album.images.length - 1]?.url ?? t.album?.images?.[0]?.url ?? null,
+      tracks: null,
+      detail: (t.artists ?? []).map((x) => x.name).join(", "),
+      kind: "track",
+    }));
+  const playlists: Playlist[] = (data?.playlists?.items ?? [])
     .filter((p): p is NonNullable<typeof p> => !!p)
-    .map((p) => ({ id: p.id, uri: p.uri, name: p.name, image: p.images?.[0]?.url ?? null, tracks: p.tracks?.total ?? null, detail: `Playlist${p.owner?.display_name ? ` · ${p.owner.display_name}` : ""}` }));
-  const albums = (data?.albums?.items ?? [])
+    .map((p) => ({ id: p.id, uri: p.uri, name: p.name, image: p.images?.[0]?.url ?? null, tracks: p.tracks?.total ?? null, detail: `Playlist${p.owner?.display_name ? ` · ${p.owner.display_name}` : ""}`, kind: "playlist" }));
+  const albums: Playlist[] = (data?.albums?.items ?? [])
     .filter((a): a is NonNullable<typeof a> => !!a)
-    .map((a) => ({ id: a.id, uri: a.uri, name: a.name, image: a.images?.[0]?.url ?? null, tracks: a.total_tracks ?? null, detail: `Álbum · ${(a.artists ?? []).map((x) => x.name).join(", ")}` }));
+    .map((a) => ({ id: a.id, uri: a.uri, name: a.name, image: a.images?.[0]?.url ?? null, tracks: a.total_tracks ?? null, detail: `Álbum · ${(a.artists ?? []).map((x) => x.name).join(", ")}`, kind: "album" }));
   // intercala para os dois tipos aparecerem logo no começo
-  const out: Playlist[] = [];
+  const contexts: Playlist[] = [];
   for (let i = 0; i < Math.max(playlists.length, albums.length); i++) {
-    if (playlists[i]) out.push(playlists[i]);
-    if (albums[i]) out.push(albums[i]);
+    if (playlists[i]) contexts.push(playlists[i]);
+    if (albums[i]) contexts.push(albums[i]);
   }
-  return out;
+  return { tracks, contexts };
 }
 
 export async function playContext(deviceId: string, contextUri: string, shuffle: boolean) {
   await api(`/me/player/shuffle?state=${shuffle}&device_id=${deviceId}`, { method: "PUT" }).catch(() => {});
-  await api(`/me/player/play?device_id=${deviceId}`, { method: "PUT", body: JSON.stringify({ context_uri: contextUri }) });
+  // uma música avulsa vai em "uris"; playlist e álbum vão como contexto
+  const body = contextUri.startsWith("spotify:track:") ? { uris: [contextUri] } : { context_uri: contextUri };
+  await api(`/me/player/play?device_id=${deviceId}`, { method: "PUT", body: JSON.stringify(body) });
 }
 
 // ---------------------------------------------------------------- Web Playback SDK

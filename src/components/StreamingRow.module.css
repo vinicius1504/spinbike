@@ -36,7 +36,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: calc(var(--u) * 1.1);
 }
 @media (max-width: 900px) {
@@ -46,6 +46,9 @@
 }
 .item {
   position: relative;
+}
+.item:empty {
+  display: none;
 }
 .tile {
   width: 100%;

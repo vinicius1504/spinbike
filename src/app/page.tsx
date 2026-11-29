@@ -6,7 +6,6 @@ import { ConnectButton, ConnectionError } from "@/components/ConnectButton";
 import { FullscreenButton } from "@/components/TopBar";
 import { IconClock, IconFlag, IconLogo, IconPanel, IconScene } from "@/components/icons";
 import { useBike } from "@/components/BikeProvider";
-import { MusicPicker } from "@/components/Music";
 import { StreamingRow } from "@/components/StreamingRow";
 import { Splash } from "@/components/Splash";
 import { Clock } from "@/components/Clock";
@@ -74,8 +73,6 @@ export default function Menu() {
       </nav>
 
       <StreamingRow />
-
-      <MusicPicker />
 
       <footer className={s.footer}>
         {last ? (

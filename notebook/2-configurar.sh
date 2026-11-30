@@ -46,6 +46,8 @@ mkdir -p ~/.local/bin ~/.config/autostart
 cat > ~/.local/bin/spinbike-kiosk <<KIOSK
 #!/usr/bin/env bash
 xset s off; xset -dpms; xset s noblank            # tela nunca apaga
+# tela sempre na horizontal (caso algo tenha girado)
+OUT=\$(xrandr | awk '/ connected/{print \$1; exit}'); [ -n "\$OUT" ] && xrandr --output "\$OUT" --rotate normal
 unclutter --timeout 3 &                           # esconde o cursor parado
 # espera o app responder (até 90 s): o servidor local pode demorar a subir
 for i in \$(seq 90); do curl -fs -o /dev/null "$APP_URL" && break; sleep 1; done
@@ -87,6 +89,8 @@ if [ "$SESSAO" = cinnamon ]; then
   g org.cinnamon.settings-daemon.plugins.power lid-close-ac-action "'nothing'"
   g org.cinnamon.settings-daemon.plugins.power lid-close-battery-action "'nothing'"
   g org.cinnamon.desktop.notifications display-notifications false
+  # tela sempre na horizontal: não gira com o sensor (notebook que vira tablet)
+  g org.cinnamon.settings-daemon.peripherals.touchscreen orientation-lock true
 else
   cat > ~/.local/bin/spinbike-xfce-energia <<'ENERGIA'
 #!/usr/bin/env bash
@@ -99,6 +103,8 @@ q xfce4-power-manager /xfce4-power-manager/lid-action-on-ac uint 0
 q xfce4-screensaver /saver/enabled bool false
 q xfce4-screensaver /lock/enabled bool false
 ENERGIA
+  # tela sempre na horizontal: o XFCE não gira sozinho; se o notebook tiver o iio-sensor-proxy, desliga
+  systemctl list-unit-files iio-sensor-proxy.service >/dev/null 2>&1 && sudo systemctl mask iio-sensor-proxy.service || true
   chmod +x ~/.local/bin/spinbike-xfce-energia
   printf '[Desktop Entry]\nType=Application\nName=SpinBike energia\nExec=%s/.local/bin/spinbike-xfce-energia\nOnlyShowIn=XFCE;\n' "$HOME" \
     > ~/.config/autostart/spinbike-energia.desktop

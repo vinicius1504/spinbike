@@ -20,7 +20,12 @@ Sem a bike por perto, use **Testar sem a bike (demonstração)** no menu.
 
 - **Painel**: números grandes. O botão de janela abre uma janelinha flutuante (Chrome/Edge 116+) que fica por cima de outros apps.
 - **Cenário**: vídeo em primeira pessoa que anda na velocidade da pedalada e pausa quando você para.
-  Coloque os vídeos em `public/videos/` (.mp4 H.264 ou .webm) ou abra um arquivo do computador na própria tela.
+  - **YouTube**: cole o link de um vídeo (ex.: "cycling POV 4K") e ele toca direto pelo player oficial,
+    com a velocidade acompanhando a pedalada (0,25× a 2×). Precisa de internet; nada é baixado.
+    Com `NEXT_PUBLIC_YOUTUBE_API_KEY` (YouTube Data API v3) aparece também uma busca dentro do app.
+    Alguns vídeos não deixam tocar fora do YouTube; o app avisa para escolher outro.
+  - **Offline**: coloque vídeos em `public/videos/` (.mp4 H.264 ou .webm) ou abra um arquivo do computador.
+    Vídeos gratuitos de pedal em primeira pessoa: Pexels e Pixabay (licença permite baixar).
 - **Histórico**: resumo de cada treino, salvo no `localStorage` do navegador.
 - **Corrida 3D**: em breve.
 

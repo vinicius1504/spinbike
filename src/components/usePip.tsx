@@ -28,9 +28,10 @@ function getDocPip(): DocPip | null {
 
 function readLayout(): PipLayout {
   try {
-    return localStorage.getItem(LAYOUT_KEY) === "bar" ? "bar" : "box";
+    // padrão: barra horizontal; a caixa só se a pessoa escolher
+    return localStorage.getItem(LAYOUT_KEY) === "box" ? "box" : "bar";
   } catch {
-    return "box";
+    return "bar";
   }
 }
 
@@ -92,7 +93,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [pipWin, setPipWin] = useState<Window | null>(null);
   const [supported, setSupported] = useState(false);
-  const [layout, setLayoutState] = useState<PipLayout>("box");
+  const [layout, setLayoutState] = useState<PipLayout>("bar");
   const [watching, setWatching] = useState<StreamingService | null>(null);
   const [pending, setPending] = useState<StreamingService | null>(null);
   const tabRef = useRef<Window | null>(null);

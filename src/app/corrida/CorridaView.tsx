@@ -19,14 +19,18 @@ const RaceScene = dynamic(() => import("@/three/RaceScene"), {
 });
 
 type Mode = "corrida" | "passeio";
-type Setup = { world: WorldId; time: TimeOfDay; mode: Mode; lengthKm: number; difficulty: Difficulty; bots: number; dogs: "nao" | "sim"; quality: Quality };
+type Setup = { world: WorldId; time: TimeOfDay; mode: Mode; lengthKm: number; difficulty: Difficulty; bots: number; dogs: "nao" | "sim" };
 
-const DEFAULT_SETUP: Setup = { world: "cidade", time: "dia", mode: "corrida", lengthKm: 5, difficulty: "medio", bots: 3, dogs: "sim", quality: "auto" };
+const DEFAULT_SETUP: Setup = { world: "cidade", time: "dia", mode: "corrida", lengthKm: 5, difficulty: "medio", bots: 3, dogs: "sim" };
+/** gráficos sempre no automático: reduz sombras e resolução sozinho se começar a travar */
+const QUALITY: Quality = "auto";
 const PREF_KEY = "spinbike.corrida.v1";
 
 function readSetup(): Setup {
   try {
-    return { ...DEFAULT_SETUP, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Setup>) };
+    const saved = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Setup> & { quality?: unknown };
+    delete saved.quality; // versões antigas guardavam a qualidade; agora é sempre automática
+    return { ...DEFAULT_SETUP, ...saved };
   } catch {
     return DEFAULT_SETUP;
   }
@@ -49,8 +53,7 @@ export function CorridaView() {
     } catch {
       /* ignora */
     }
-    // modo leve: menos objetos de cenário
-    setSceneDensity(cfg.quality === "leve" ? 0.5 : 1);
+    setSceneDensity(1);
     const sim = new RaceSim({
       lengthM: cfg.mode === "corrida" ? cfg.lengthKm * 1000 : null,
       bots: cfg.mode === "corrida" ? cfg.bots : 0,
@@ -66,7 +69,7 @@ export function CorridaView() {
 
   return (
     <main className={s.page}>
-      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} quality={running.setup.quality} />
+      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} quality={QUALITY} />
       <RaceHud
         sim={running.sim}
         setup={running.setup}
@@ -81,15 +84,14 @@ export function CorridaView() {
 
 // ---------------------------------------------------------------- setup
 
-function Choice<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; label: string; text?: string }[]; onPick: (v: T) => void }) {
+function Seg<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; label: string }[]; onPick: (v: T) => void }) {
   return (
-    <fieldset className={s.field}>
-      <legend className="label">{label}</legend>
-      <div className={s.options}>
+    <fieldset className={s.seg}>
+      <legend className={s.segLabel}>{label}</legend>
+      <div className={s.segRow}>
         {options.map((o) => (
-          <button key={String(o.v)} type="button" className={`${s.opt} ${o.v === value ? s.optOn : ""}`} aria-pressed={o.v === value} onClick={() => onPick(o.v)}>
-            <span className={s.optTitle}>{o.label}</span>
-            {o.text && <span className={s.optText}>{o.text}</span>}
+          <button key={String(o.v)} type="button" className={`${s.segBtn} ${o.v === value ? s.segOn : ""}`} aria-pressed={o.v === value} onClick={() => onPick(o.v)}>
+            {o.label}
           </button>
         ))}
       </div>
@@ -97,69 +99,81 @@ function Choice<T extends string | number>({ label, value, options, onPick }: { 
   );
 }
 
+const WORLD_ART: Record<WorldId, React.ReactNode> = {
+  cidade: (
+    <svg viewBox="0 0 160 70" aria-hidden="true">
+      <path d="M8 70V34h18v36M30 70V18h22v52M56 70V40h16v30M76 70V10h24v60M104 70V30h18v40M126 70V22h26v48" fill="currentColor" opacity=".35" />
+      <path d="M0 66h160" stroke="currentColor" strokeWidth="3" />
+    </svg>
+  ),
+  floresta: (
+    <svg viewBox="0 0 160 70" aria-hidden="true">
+      <path d="M18 62L32 22l14 40zM44 62L62 12l18 50zM78 62L92 28l14 34zM102 62L122 14l20 48zM132 62l12-30 12 30z" fill="currentColor" opacity=".35" />
+      <path d="M0 66c40-8 80 8 160-4" stroke="currentColor" strokeWidth="3" fill="none" />
+    </svg>
+  ),
+  campo: (
+    <svg viewBox="0 0 160 70" aria-hidden="true">
+      <path d="M0 56c30-26 60-26 90-6s50 10 70-8v28H0z" fill="currentColor" opacity=".35" />
+      <path d="M12 60v-10M28 60v-10M44 60v-10M8 54h40" stroke="currentColor" strokeWidth="2.5" />
+      <path d="M0 66h160" stroke="currentColor" strokeWidth="3" />
+    </svg>
+  ),
+};
+
 function SetupScreen({ setup, onChange, onStart }: { setup: Setup; onChange: (fn: (s: Setup) => Setup) => void; onStart: () => void }) {
   const set = <K extends keyof Setup>(k: K) => (v: Setup[K]) => onChange((prev) => ({ ...prev, [k]: v }));
+  const race = setup.mode === "corrida";
   return (
     <main className={s.setupPage}>
       <TopBar />
-      <div className={s.setupBody}>
+      <div className={s.setupHead}>
         <h1 className={s.title}>Corrida 3D</h1>
-        <Choice
-          label="Pista"
-          value={setup.world}
-          onPick={set("world")}
-          options={(Object.keys(WORLDS) as WorldId[]).map((w) => ({ v: w, label: WORLDS[w].label, text: WORLDS[w].text }))}
-        />
-        <div className={s.row}>
-          <Choice label="Hora" value={setup.time} onPick={set("time")} options={[{ v: "dia", label: "Dia" }, { v: "noite", label: "Noite" }]} />
-          <Choice
-            label="Modo"
-            value={setup.mode}
-            onPick={set("mode")}
-            options={[
-              { v: "corrida", label: "Corrida", text: "Contra bots, com chegada" },
-              { v: "passeio", label: "Passeio", text: "Pedalar livre, sem fim" },
-            ]}
-          />
-        </div>
-        {setup.mode === "corrida" && (
-          <div className={s.row}>
-            <Choice label="Distância" value={setup.lengthKm} onPick={set("lengthKm")} options={[2, 5, 10, 20].map((k) => ({ v: k, label: `${k} km` }))} />
-            <Choice
-              label="Bots"
-              value={setup.difficulty}
-              onPick={set("difficulty")}
-              options={(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => ({ v: d, label: DIFFICULTY[d].label, text: `~${DIFFICULTY[d].baseKmh} km/h` }))}
-            />
-            <Choice label="Quantos" value={setup.bots} onPick={set("bots")} options={[1, 3, 5].map((n) => ({ v: n, label: String(n) }))} />
-          </div>
-        )}
-        <Choice
+        <span className={s.muted}>
+          {race
+            ? `${WORLDS[setup.world].label} · ${setup.lengthKm} km · ${setup.bots} ${setup.bots === 1 ? "bot" : "bots"} ${DIFFICULTY[setup.difficulty].label.toLowerCase()}`
+            : `${WORLDS[setup.world].label} · passeio livre`}
+        </span>
+        <button type="button" className={`pill pill-accent ${s.startBtn}`} onClick={onStart}>
+          Ir para a largada
+        </button>
+      </div>
+
+      <fieldset className={s.worlds}>
+        <legend className="sr-only">Pista</legend>
+        {(Object.keys(WORLDS) as WorldId[]).map((w) => {
+          const on = setup.world === w;
+          return (
+            <button key={w} type="button" className={`${s.worldCard} ${on ? s.worldOn : ""}`} aria-pressed={on} onClick={() => set("world")(w)}>
+              <span className={s.worldArt}>{WORLD_ART[w]}</span>
+              <span className={s.worldName}>{WORLDS[w].label}</span>
+              <span className={s.worldText}>{WORLDS[w].text}</span>
+            </button>
+          );
+        })}
+      </fieldset>
+
+      <div className={s.segGrid}>
+        <Seg label="Modo" value={setup.mode} onPick={set("mode")} options={[{ v: "corrida", label: "Corrida" }, { v: "passeio", label: "Passeio livre" }]} />
+        <Seg label="Hora" value={setup.time} onPick={set("time")} options={[{ v: "dia", label: "Dia" }, { v: "noite", label: "Noite" }]} />
+        <Seg
           label="Cachorros"
           value={setup.dogs}
           onPick={set("dogs")}
-          options={[
-            { v: "sim", label: "Jacan e Zarah", text: setup.mode === "corrida" ? "O salsicha e a pit monster entram na disputa" : "O salsicha e a pit monster correm do seu lado" },
-            { v: "nao", label: "Sem cachorros" },
-          ]}
+          options={[{ v: "sim", label: "Jacan e Zarah" }, { v: "nao", label: "Sem" }]}
         />
-        <Choice
-          label="Gráficos"
-          value={setup.quality}
-          onPick={set("quality")}
-          options={[
-            { v: "auto", label: "Automático", text: "Reduz sombras e resolução se começar a travar" },
-            { v: "leve", label: "Leve", text: "Sem sombras e com menos cenário, para TV ou notebook fraco" },
-            { v: "alta", label: "Alto", text: "Sombras melhores e mais nitidez" },
-          ]}
-        />
-        <div className={s.startRow}>
-          <button type="button" className={`pill pill-accent ${s.startBtn}`} onClick={onStart}>
-            Ir para a largada
-          </button>
-          <span className={s.muted}>Começa quando você pedalar.</span>
-        </div>
+        {race && <Seg label="Distância" value={setup.lengthKm} onPick={set("lengthKm")} options={[2, 5, 10, 20].map((k) => ({ v: k, label: `${k} km` }))} />}
+        {race && (
+          <Seg
+            label="Bots"
+            value={setup.difficulty}
+            onPick={set("difficulty")}
+            options={(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => ({ v: d, label: `${DIFFICULTY[d].label} · ${DIFFICULTY[d].baseKmh}` }))}
+          />
+        )}
+        {race && <Seg label="Quantos bots" value={setup.bots} onPick={set("bots")} options={[1, 3, 5].map((n) => ({ v: n, label: String(n) }))} />}
       </div>
+      <p className={s.muted}>A corrida começa quando você pedalar. Bots: velocidade média em km/h.</p>
     </main>
   );
 }

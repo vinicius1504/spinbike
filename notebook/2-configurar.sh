@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # SpinBike — deixa o notebook como "aparelho": liga -> login automático -> Chrome em tela cheia no app.
 # Uso (como seu usuário normal, NÃO com sudo):
-#   bash notebook/2-configurar.sh                       # Cinnamon (padrão)
-#   SESSAO=xfce bash notebook/2-configurar.sh           # instala e usa o XFCE (mais leve)
 #   APP_URL=https://seu-app.vercel.app bash notebook/2-configurar.sh
+#   SESSAO=xfce APP_URL=... bash notebook/2-configurar.sh   # instala e usa o XFCE (mais leve)
+#
+# Ao ligar: se a internet (e o app na Vercel) responder, abre a Vercel; se não, sobe o app
+# local (notebook/3-servico-local.sh precisa ter sido rodado uma vez) e abre o localhost.
+# Sem APP_URL, usa só o app local. Dá para mudar depois em ~/.config/spinbike/quiosque.conf.
 set -euo pipefail
-APP_URL="${APP_URL:-http://localhost:3000}"
+APP_URL="${APP_URL:-}"
+LOCAL_URL="${LOCAL_URL:-http://localhost:3000}"
 SESSAO="${SESSAO:-cinnamon}"
 ME="$(id -un)"
 step(){ printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
@@ -41,27 +45,70 @@ printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\nautologin-session
 getent group autologin >/dev/null || sudo groupadd -r autologin
 sudo gpasswd -a "$ME" autologin
 
-step "5/8 Chrome em modo quiosque abrindo $APP_URL"
-mkdir -p ~/.local/bin ~/.config/autostart
-cat > ~/.local/bin/spinbike-kiosk <<KIOSK
+step "5/8 Chrome em modo quiosque (online: ${APP_URL:-nenhum} · offline: $LOCAL_URL)"
+mkdir -p ~/.local/bin ~/.config/autostart ~/.config/spinbike
+cat > ~/.config/spinbike/quiosque.conf <<CONF
+# Endereço do app na Vercel (usado quando há internet). Vazio = sempre o app local.
+ONLINE_URL="$APP_URL"
+# App local (notebook/3-servico-local.sh), usado quando a Vercel não responde.
+LOCAL_URL="$LOCAL_URL"
+# Quantos segundos esperar a internet aparecer depois de ligar (o Wi-Fi demora a conectar).
+ESPERA_REDE=30
+CONF
+cat > ~/.local/bin/spinbike-kiosk <<'KIOSK'
 #!/usr/bin/env bash
+# SpinBike — abre o app em tela cheia: Vercel com internet, app local sem internet.
+CONF=~/.config/spinbike/quiosque.conf
+LOG=~/.cache/spinbike-quiosque.log
+mkdir -p ~/.cache
+ONLINE_URL=""; LOCAL_URL="http://localhost:3000"; ESPERA_REDE=30
+[ -f "$CONF" ] && . "$CONF"
+log(){ echo "$(date '+%F %T') $*" >> "$LOG"; }
+
 xset s off; xset -dpms; xset s noblank            # tela nunca apaga
 # tela sempre na horizontal (caso algo tenha girado)
-OUT=\$(xrandr | awk '/ connected/{print \$1; exit}'); [ -n "\$OUT" ] && xrandr --output "\$OUT" --rotate normal
+OUT=$(xrandr | awk '/ connected/{print $1; exit}'); [ -n "$OUT" ] && xrandr --output "$OUT" --rotate normal
 unclutter --timeout 3 &                           # esconde o cursor parado
-# espera o app responder (até 90 s): o servidor local pode demorar a subir
-for i in \$(seq 90); do curl -fs -o /dev/null "$APP_URL" && break; sleep 1; done
-# limpa aviso de "o Chrome não foi fechado corretamente"
+
+online_ok(){ [ -n "$ONLINE_URL" ] && curl -fsS -o /dev/null --max-time 6 "$ONLINE_URL"; }
+local_ok(){ curl -fs -o /dev/null --max-time 3 "$LOCAL_URL"; }
+
+# decide qual endereço abrir; chamado de novo toda vez que o Chrome reabre
+escolher(){
+  local fim=$((SECONDS + ESPERA_REDE))
+  if [ -n "$ONLINE_URL" ]; then
+    while :; do
+      if online_ok; then
+        systemctl --user stop spinbike.service 2>/dev/null   # libera memória do app local
+        log "online: $ONLINE_URL"; URL="$ONLINE_URL"; return
+      fi
+      [ $SECONDS -ge $fim ] && break
+      sleep 3
+    done
+  fi
+  # sem internet (ou sem endereço online): sobe o app local e espera responder (até 90 s)
+  systemctl --user start spinbike.service 2>/dev/null || log "serviço local não instalado (rode notebook/3-servico-local.sh)"
+  for _ in $(seq 90); do
+    if local_ok; then log "offline: $LOCAL_URL"; URL="$LOCAL_URL"; return; fi
+    sleep 1
+  done
+  # nada respondeu: abre o online mesmo assim (ou o local), o Chrome mostra o erro
+  URL="${ONLINE_URL:-$LOCAL_URL}"; log "nada respondeu, abrindo $URL"
+}
+
 P=~/.config/google-chrome/Default/Preferences
-[ -f "\$P" ] && sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/' "\$P"
 while true; do                                    # se o Chrome fechar, abre de novo
   [ -f ~/.spinbike-manutencao ] && exit 0         # touch ~/.spinbike-manutencao para não reabrir
-  google-chrome --kiosk "$APP_URL" \\
-    --enable-experimental-web-platform-features \\
-    --enable-features=WebBluetoothNewPermissionsBackend \\
-    --disable-popup-blocking \\
-    --noerrdialogs --disable-session-crashed-bubble --disable-infobars \\
+  escolher
+  # limpa aviso de "o Chrome não foi fechado corretamente"
+  [ -f "$P" ] && sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/' "$P"
+  google-chrome --kiosk "$URL" \
+    --enable-experimental-web-platform-features \
+    --enable-features=WebBluetoothNewPermissionsBackend \
+    --disable-popup-blocking \
+    --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
     --no-first-run --password-store=basic --check-for-update-interval=31536000
+  ESPERA_REDE=5                                   # nas reaberturas não precisa esperar tanto
   sleep 2
 done
 KIOSK
@@ -122,5 +169,7 @@ echo "  Confira se o script do toque está nesta lista:"; ls ~/.config/autostart
 
 step "8/8 Pronto"
 echo "Reinicie: o notebook deve entrar direto no $SESSAO e abrir o app em tela cheia."
+[ -n "$APP_URL" ] && echo "Com internet abre $APP_URL; sem internet abre $LOCAL_URL (precisa do notebook/3-servico-local.sh uma vez)."
+echo "Qual foi usado: cat ~/.cache/spinbike-quiosque.log · trocar endereços: ~/.config/spinbike/quiosque.conf"
 echo "Manutenção: touch ~/.spinbike-manutencao e Alt+F4 (o Chrome não reabre). Para voltar: rm ~/.spinbike-manutencao e reinicie."
 echo "Desfazer: rm ~/.config/autostart/spinbike-*.desktop ~/.local/bin/spinbike-* e sudo rm /etc/lightdm/lightdm.conf.d/70-spinbike.conf"

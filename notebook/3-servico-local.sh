@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# SpinBike — sobe o app local (next start na porta 3000) junto com o login e reinicia se cair.
-# Só é necessário enquanto o app não estiver na Vercel. Rode de dentro da pasta do projeto:
+# SpinBike — instala o app local (next start na porta 3000) para usar SEM internet.
+# O quiosque liga esse serviço sozinho só quando a Vercel não responde (economiza memória).
+# Rode uma vez (precisa de internet para baixar as dependências):
 #   bash notebook/3-servico-local.sh
+#   SEMPRE=1 bash notebook/3-servico-local.sh   # deixa o app local sempre ligado ao entrar
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NPM="$(command -v npm)" || { echo "npm não encontrado: instale o Node antes"; exit 1; }
@@ -23,7 +25,13 @@ RestartSec=3
 WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
-systemctl --user enable --now spinbike.service
-sleep 3
+if [ "${SEMPRE:-0}" = 1 ]; then
+  systemctl --user enable --now spinbike.service
+else
+  systemctl --user disable spinbike.service 2>/dev/null || true
+  systemctl --user start spinbike.service     # liga agora só para testar
+fi
+sleep 5
 systemctl --user --no-pager status spinbike.service | head -5
-echo "App em http://localhost:3000 — logs: journalctl --user -u spinbike -f"
+curl -fs -o /dev/null http://localhost:3000 && echo "App local OK em http://localhost:3000" || echo "Ainda subindo; veja: journalctl --user -u spinbike -f"
+[ "${SEMPRE:-0}" = 1 ] || echo "O quiosque liga o app local sozinho quando estiver sem internet."

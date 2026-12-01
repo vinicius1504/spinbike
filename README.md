@@ -83,9 +83,20 @@ Scripts em `notebook/` (rode como seu usuário; eles pedem `sudo` quando precisa
 1. `1-diagnostico.sh`: só lê e mostra o que o notebook tem (memória, Bluetooth, toque, navegadores, inicialização).
 2. `2-configurar.sh`: Google Chrome, Bluetooth, zram, Onboard, login automático e o app em tela cheia ao ligar
    (Chrome `--kiosk` com Web Bluetooth, lembrando a bike e sem bloqueio de abas), sem suspensão, protetor,
-   bloqueio de tela nem suspensão ao fechar a tampa. Usa o **Cinnamon** por padrão; `SESSAO=xfce` instala e usa o XFCE.
-   Endereço do app: `APP_URL=https://... bash notebook/2-configurar.sh` (padrão `http://localhost:3000`).
-3. `3-servico-local.sh`: sobe o app local (porta 3000) junto com o login e reinicia se cair. Dispensável se usar a Vercel.
+   bloqueio de tela nem suspensão ao fechar a tampa, e tela travada na horizontal.
+   Usa o **Cinnamon** por padrão; `SESSAO=xfce` instala e usa o XFCE.
+   `APP_URL=https://<app>.vercel.app bash notebook/2-configurar.sh`
+3. `3-servico-local.sh`: instala o app local (porta 3000) para usar **sem internet**. Rode uma vez com internet.
+   Ele não fica ligado à toa: o quiosque liga quando precisa (`SEMPRE=1` deixa sempre ligado).
 4. `atualizar.sh`: `git pull`, build e reinício do app local.
+
+**Online ou local, automático:** ao ligar, o quiosque espera até 30 s a Vercel responder. Respondeu → abre a Vercel
+(e desliga o app local para poupar memória). Não respondeu → liga o app local e abre `http://localhost:3000`.
+A decisão é refeita sempre que o Chrome reabre. O que foi usado fica em `~/.cache/spinbike-quiosque.log`;
+os endereços ficam em `~/.config/spinbike/quiosque.conf`.
+
+Atenção: para o navegador, Vercel e localhost são "sites" diferentes. Histórico de treinos, bike lembrada,
+login do Spotify e preferências ficam separados em cada um (na primeira vez offline é preciso conectar a bike de novo).
+Se a Vercel estiver com proteção de acesso (pede login), o quiosque entende como "sem resposta" e usa o local.
 
 Manutenção: `touch ~/.spinbike-manutencao` e Alt+F4 fecha o Chrome sem ele reabrir.

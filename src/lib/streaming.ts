@@ -6,7 +6,7 @@ export type StreamingService = {
   /** cor do tracinho no bloco */
   tone: string;
   custom?: boolean;
-  /** programa do computador aberto por um endereço próprio (ex.: moonlight://), sem aba */
+  /** programa do computador aberto por um endereço próprio (ex.: pcsx2://), sem aba */
   external?: boolean;
 };
 
@@ -19,9 +19,9 @@ export const DEFAULT_SERVICES: StreamingService[] = [
   { id: "max", name: "Max", url: "https://play.max.com", tone: "#b48cff" },
 ];
 
-/** Programas do notebook (Linux). O endereço moonlight:// é registrado no sistema pelo notebook/. */
+/** Programas do notebook (Linux). O endereço pcsx2:// é registrado no sistema pelo notebook/. */
 export const DESKTOP_SERVICES: StreamingService[] = [
-  { id: "moonlight", name: "Moonlight (PC)", url: "moonlight://abrir", tone: "#c8f031", external: true },
+  { id: "pcsx2", name: "PCSX2 (PS2)", url: "pcsx2://abrir", tone: "#c8f031", external: true },
 ];
 
 /** Só no computador Linux (o notebook da bike); no celular o endereço não abriria nada. */

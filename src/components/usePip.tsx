@@ -191,7 +191,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
     async (svc: StreamingService) => {
       const hasPip = await open();
       if (svc.external) {
-        // programa do computador: o sistema abre (moonlight://); a janelinha fica por cima dele
+        // programa do computador: o sistema abre (pcsx2://); a janelinha fica por cima dele
         window.location.href = svc.url;
         tabRef.current = null;
         setWatching(svc);

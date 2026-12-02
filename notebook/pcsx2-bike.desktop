@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PCSX2 (aberto pelo app da bike)
+Exec=flatpak run net.pcsx2.PCSX2
+Icon=net.pcsx2.PCSX2
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/pcsx2;

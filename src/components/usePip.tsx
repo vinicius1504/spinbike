@@ -190,6 +190,14 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const watch = useCallback(
     async (svc: StreamingService) => {
       const hasPip = await open();
+      if (svc.external) {
+        // programa do computador: o sistema abre (moonlight://); a janelinha fica por cima dele
+        window.location.href = svc.url;
+        tabRef.current = null;
+        setWatching(svc);
+        setPending(null);
+        return;
+      }
       // a janelinha usa o "clique" da pessoa; no quiosque o Chrome abre a aba mesmo assim
       // (--disable-popup-blocking). Fora dele, a janelinha mostra um botão para abrir.
       if (!launchTab(svc)) {

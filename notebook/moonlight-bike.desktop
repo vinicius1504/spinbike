@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Moonlight (aberto pelo app da bike)
+Exec=flatpak run com.moonlight_stream.Moonlight
+Icon=com.moonlight_stream.Moonlight
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/moonlight;

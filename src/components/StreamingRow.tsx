@@ -7,6 +7,8 @@ import { IconPlus } from "./icons";
 import { SpotifyTile } from "./Music";
 import {
   DEFAULT_SERVICES,
+  DESKTOP_SERVICES,
+  isLinuxDesktop,
   loadCustomServices,
   makeCustomService,
   normalizeUrl,
@@ -23,13 +25,16 @@ export function StreamingRow() {
   const [editing, setEditing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState<StreamingService[]>([]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
+    /* eslint-disable react-hooks/set-state-in-effect -- localStorage e navigator só existem no navegador */
     setCustom(loadCustomServices());
+    if (isLinuxDesktop()) setDesktop(DESKTOP_SERVICES);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  const services = [...DEFAULT_SERVICES, ...custom];
+  const services = [...DEFAULT_SERVICES, ...desktop, ...custom];
 
   const watch = (svc: StreamingService) => {
     if (editing) return;

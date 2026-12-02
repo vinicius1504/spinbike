@@ -6,6 +6,8 @@ export type StreamingService = {
   /** cor do tracinho no bloco */
   tone: string;
   custom?: boolean;
+  /** programa do computador aberto por um endereço próprio (ex.: moonlight://), sem aba */
+  external?: boolean;
 };
 
 export const DEFAULT_SERVICES: StreamingService[] = [
@@ -16,6 +18,18 @@ export const DEFAULT_SERVICES: StreamingService[] = [
   { id: "globoplay", name: "Globoplay", url: "https://globoplay.globo.com", tone: "#ffb547" },
   { id: "max", name: "Max", url: "https://play.max.com", tone: "#b48cff" },
 ];
+
+/** Programas do notebook (Linux). O endereço moonlight:// é registrado no sistema pelo notebook/. */
+export const DESKTOP_SERVICES: StreamingService[] = [
+  { id: "moonlight", name: "Moonlight (PC)", url: "moonlight://abrir", tone: "#c8f031", external: true },
+];
+
+/** Só no computador Linux (o notebook da bike); no celular o endereço não abriria nada. */
+export function isLinuxDesktop() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /Linux/.test(ua) && !/Android/.test(ua);
+}
 
 const KEY = "spinbike.streaming.custom";
 const TONES = ["#c8f031", "#6e8bff", "#ffb547", "#b48cff", "#ff7a59"];

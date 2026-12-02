@@ -214,3 +214,50 @@
     font-size: 14vh;
   }
 }
+
+/* ---------- alça de arrastar (só em tela de toque: no notebook da TV) ---------- */
+.grip {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .grip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+}
+@media (any-pointer: coarse) and (min-aspect-ratio: 3/1) {
+  .grip {
+    order: -1;
+    align-self: stretch;
+    min-height: 0;
+  }
+}
+
+/* ---------- encerrar treino (só com treino em andamento) ---------- */
+.finish {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+@media (min-aspect-ratio: 3/1) {
+  .finish {
+    order: 5;
+  }
+}

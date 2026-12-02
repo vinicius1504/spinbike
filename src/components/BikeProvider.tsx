@@ -45,6 +45,9 @@ const SERVER_SNAPSHOT: BikeSnapshot = {
   workoutSignal: { kind: null, at: 0 },
 };
 
+/** tempo parado (sem girar o pedal) até o treino ser encerrado e salvo sozinho */
+const IDLE_FINISH_MS = 60_000;
+
 export function BikeProvider({ children }: { children: ReactNode }) {
   const bike = getClient();
   const snap = useSyncExternalStore(bike.subscribe, bike.getSnapshot, () => SERVER_SNAPSHOT);
@@ -94,6 +97,19 @@ export function BikeProvider({ children }: { children: ReactNode }) {
       if (tracker.current.push(live)) setWorkoutStartedAt(tracker.current.startedAt);
     });
   }, [bike, finishWorkout]);
+
+  // parou de pedalar por 1 minuto (ou a bike sumiu): encerra e salva o treino sozinho
+  useEffect(() => {
+    if (!workoutStartedAt) return;
+    const t = setInterval(() => {
+      const tr = tracker.current;
+      if (tr.active && tr.lastMovingAt && Date.now() - tr.lastMovingAt >= IDLE_FINISH_MS) {
+        const s = finishWorkout();
+        if (s) setAutoSaved(s);
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [workoutStartedAt, finishWorkout]);
 
   // mantém a tela do notebook acesa enquanto a bike estiver conectada
   const active = snap.status === "connected" || snap.status === "reconnecting" || snap.status === "demo";

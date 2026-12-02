@@ -72,7 +72,7 @@ export function AutoSavedBanner() {
         fontSize: "calc(var(--u) * 1.1)",
       }}
     >
-      A bike encerrou o treino e ele foi salvo.
+      Treino encerrado e salvo.
       <Link href={`/historico#${autoSaved.id}`} className="pill pill-accent" onClick={dismissAutoSaved}>
         Ver resumo
       </Link>

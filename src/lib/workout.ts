@@ -41,6 +41,8 @@ export class WorkoutTracker {
   private last: Live | null = null;
   /** contadores da bike no início: se o painel não zerou, descontamos */
   private base = { elapsedS: 0, distanceM: 0, energyKcal: 0 };
+  /** última leitura com pedal girando (para encerrar sozinho quando a pessoa para) */
+  lastMovingAt = 0;
 
   get active() {
     return this.startedAt !== null;
@@ -63,6 +65,7 @@ export class WorkoutTracker {
 
     this.last = live;
     if (live.cadenceRpm > 0) {
+      this.lastMovingAt = now;
       this.maxCad = Math.max(this.maxCad, live.cadenceRpm);
       this.maxSpd = Math.max(this.maxSpd, live.speedKmh);
     }
@@ -129,5 +132,6 @@ export class WorkoutTracker {
     this.series = [];
     this.last = null;
     this.base = { elapsedS: 0, distanceM: 0, energyKcal: 0 };
+    this.lastMovingAt = 0;
   }
 }

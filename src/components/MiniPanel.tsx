@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, type PointerEvent } from "react";
 import { useBike } from "./BikeProvider";
 import { usePip } from "./usePip";
 import { IconBar, IconBox, IconExpand, IconHome } from "./icons";
@@ -8,19 +9,65 @@ import s from "./MiniPanel.module.css";
 
 /**
  * Conteúdo da janela flutuante. Dois formatos, escolhidos pelo formato da própria janela:
- * caixa (480×270) ou barra comprida (960×120). Tamanhos em vw/vh da janela.
+ * caixa (480×270) ou barra comprida (1100×110). Tamanhos em vw/vh da janela.
  */
+
+const TITULO = "SpinBike";
+
+/**
+ * Alça para arrastar a janelinha com o dedo. O Chrome não deixa a página mover a janela,
+ * então ela avisa o deslocamento pelo título ("SpinBike|mv|dx|dy", em pixels da tela) e o
+ * ajudante do notebook (spinbike-pip-centro) move a janela. Sem o ajudante, não faz nada.
+ */
+function useDrag() {
+  const st = useRef<{ x: number; y: number; t: number } | null>(null);
+  const send = (e: PointerEvent<HTMLElement>, end = false) => {
+    const doc = e.currentTarget.ownerDocument;
+    const d = st.current;
+    if (!d) return;
+    const r = doc.defaultView?.devicePixelRatio ?? 1;
+    const dx = Math.round((e.screenX - d.x) * r);
+    const dy = Math.round((e.screenY - d.y) * r);
+    doc.title = `${TITULO}|mv|${dx}|${dy}`;
+    if (end) {
+      st.current = null;
+      // dá tempo do ajudante ler a última posição antes de voltar ao título normal
+      setTimeout(() => {
+        if (!st.current) doc.title = TITULO;
+      }, 150);
+    }
+  };
+  return {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      st.current = { x: e.screenX, y: e.screenY, t: 0 };
+      send(e);
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const d = st.current;
+      if (!d || e.timeStamp - d.t < 40) return; // no máximo ~25 avisos por segundo
+      d.t = e.timeStamp;
+      send(e);
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => send(e, true),
+    onPointerCancel: (e: PointerEvent<HTMLElement>) => send(e, true),
+  };
+}
 export function MiniPanel() {
-  const { snap } = useBike();
+  const { snap, workoutStartedAt } = useBike();
   const pip = usePip();
   const l = snap.live;
   const dist = fmtDistance(l.distanceM);
   const on = snap.status === "connected" || snap.status === "demo";
   const other = pip.layout === "bar" ? "box" : "bar";
+  const drag = useDrag();
 
   return (
     <div className={s.root}>
       <div className={s.top}>
+        <span className={s.grip} aria-label="Arrastar a janelinha" title="Arraste para mover" {...drag}>
+          ⠿
+        </span>
         <span className={s.status}>
           <span className={`dot ${on ? "on" : "warn"}`} />
           {on ? fmtTime(l.elapsedS) : "Reconectando…"}
@@ -29,6 +76,11 @@ export function MiniPanel() {
           <button type="button" className={s.home} onClick={pip.goHome}>
             <IconHome size={18} /> Início
           </button>
+          {workoutStartedAt ? (
+            <button type="button" className={s.finish} onClick={pip.finish}>
+              Encerrar
+            </button>
+          ) : null}
           <button
             type="button"
             className={s.round}

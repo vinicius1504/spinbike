@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { MiniPanel } from "./MiniPanel";
+import { useBike } from "./BikeProvider";
 import type { StreamingService } from "@/lib/streaming";
 
 type DocPip = {
@@ -13,10 +14,11 @@ type DocPip = {
 
 export type PipLayout = "box" | "bar";
 
-/** Tamanho do conteúdo de cada formato. A barra tem a altura mínima que cabe a faixa de título do Chrome. */
+/** Tamanho do conteúdo de cada formato. A barra é baixa e não muito larga para cobrir pouco do filme
+ * (na TV o notebook centraliza ela embaixo da tela). */
 export const PIP_SIZES: Record<PipLayout, { width: number; height: number }> = {
   box: { width: 480, height: 270 },
-  bar: { width: 960, height: 120 },
+  bar: { width: 1100, height: 110 }, // faixa fina: com zoom 0,9 do quiosque fica ~990x99 px + faixa do Chrome
 };
 
 const LAYOUT_KEY = "spinbike.pipLayout";
@@ -80,6 +82,8 @@ type PipCtx = {
   goHome: () => void;
   /** fecha a janelinha e traz o app de volta para a frente na tela atual */
   expand: () => void;
+  /** encerra o treino, fecha o streaming e a janelinha e mostra o resumo */
+  finish: () => void;
 };
 
 const Ctx = createContext<PipCtx | null>(null);
@@ -91,6 +95,7 @@ const Ctx = createContext<PipCtx | null>(null);
  */
 export function PipProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { finishWorkout } = useBike();
   const [pipWin, setPipWin] = useState<Window | null>(null);
   const [supported, setSupported] = useState(false);
   const [layout, setLayoutState] = useState<PipLayout>("bar");
@@ -221,6 +226,12 @@ export function PipProvider({ children }: { children: ReactNode }) {
     bringBack();
   }, [bringBack]);
 
+  const finish = useCallback(() => {
+    const summary = finishWorkout();
+    bringBack();
+    router.push(summary ? `/historico#${summary.id}` : "/");
+  }, [finishWorkout, bringBack, router]);
+
   const value = useMemo<PipCtx>(
     () => ({
       supported,
@@ -235,8 +246,9 @@ export function PipProvider({ children }: { children: ReactNode }) {
       openPending,
       goHome,
       expand,
+      finish,
     }),
-    [supported, pipWin, layout, watching, pending, open, close, setLayout, watch, openPending, goHome, expand],
+    [supported, pipWin, layout, watching, pending, open, close, setLayout, watch, openPending, goHome, expand, finish],
   );
 
   return (

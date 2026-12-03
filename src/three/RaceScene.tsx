@@ -1,8 +1,8 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { PerformanceMonitor, Stars } from "@react-three/drei";
-import { memo, useMemo, useRef, useState } from "react";
+import { Stars } from "@react-three/drei";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { RaceSim } from "@/lib/race";
 import { LANE_WIDTH, Track, type TimeOfDay, type WorldId } from "./track";
@@ -10,7 +10,8 @@ import { World } from "./World";
 import { Backdrop, SKY, SUN_DIR } from "./Backdrop";
 import { Rider, type RiderHandle } from "./Rider";
 import { Dog } from "./Dog";
-import type { Quality } from "./kit";
+import { setViewDistance, type Quality } from "./kit";
+import { loadLevel, saveLevel } from "./perf";
 
 type Props = {
   world: WorldId;
@@ -27,33 +28,102 @@ const MAX_PIXELS: Record<Quality, number> = { leve: 1280 * 720, auto: 1920 * 108
 function cappedDpr(quality: Quality, factor: number) {
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const area = typeof window === "undefined" ? 1920 * 1080 : Math.max(1, window.innerWidth * window.innerHeight);
-  return Math.max(0.5, Math.min(dpr, Math.sqrt(MAX_PIXELS[quality] / area)) * factor);
+  return Math.max(0.35, Math.min(dpr, Math.sqrt(MAX_PIXELS[quality] / area)) * factor);
 }
+
+/**
+ * Degraus de economia. 0 = tudo ligado; 1 = sem sombras; daí em diante a imagem é desenhada
+ * com menos pixels e esticada para a tela (é o que mais alivia uma placa integrada).
+ */
+const RES_SCALE = [1, 1, 0.8, 0.65, 0.5];
+const MAX_LEVEL = RES_SCALE.length - 1;
+/** nos primeiros segundos o navegador ainda está montando a pista: não conta como "travando" */
+const WARMUP_MS = 6000;
 
 function RaceScene(props: Props) {
   const sky = SKY[props.time];
-  // nível de economia: 0 = normal, 1 = sem sombras, 2 = resolução menor. Só sobe (não fica oscilando).
-  const [saving, setSaving] = useState(props.quality === "leve" ? 1 : 0);
-  const shadows = props.time === "dia" && saving === 0;
+  const weak = props.quality === "leve";
+  const governed = props.quality !== "alta";
+  const base = weak ? 1 : 0;
+  // começa no nível em que a última corrida terminou, para não travar de novo até se ajustar
+  const [level, setLevel] = useState(() => (governed ? Math.min(MAX_LEVEL, Math.max(base, loadLevel())) : 0));
+  // em PC fraco a névoa fecha mais perto e o cenário além dela nem é desenhado
+  const fogFar = sky.fogFar * (weak ? 0.6 : 1);
+  const fogNear = sky.fogNear * (weak ? 0.8 : 1);
+
+  useEffect(() => {
+    setViewDistance(fogFar * 1.1);
+    return () => setViewDistance(Infinity);
+  }, [fogFar]);
+  useEffect(() => {
+    if (governed) saveLevel(level);
+  }, [governed, level]);
+
+  const shadows = props.time === "dia" && level === 0;
   return (
     <Canvas
-      shadows={props.time === "dia" && props.quality !== "leve"}
-      dpr={cappedDpr(props.quality, saving >= 2 ? 0.75 : 1)}
-      gl={{ antialias: props.quality !== "leve", powerPreference: "high-performance" }}
+      shadows={props.time === "dia" && !weak}
+      dpr={cappedDpr(props.quality, RES_SCALE[level])}
+      gl={{ antialias: !weak, powerPreference: "high-performance" }}
       camera={{ fov: 60, near: 0.2, far: 1600, position: [0, 3, -8] }}
       style={{ position: "absolute", inset: 0 }}
     >
       <color attach="background" args={[sky.horizon]} />
-      <fog attach="fog" args={[sky.horizon, sky.fogNear, sky.fogFar]} />
-      {props.time === "noite" && <Stars radius={700} depth={100} count={2500} factor={7} fade speed={0.3} />}
-      {props.quality === "auto" && (
-        // se o quadro cair abaixo de ~40 fps por um tempo, corta sombras; se continuar, baixa a resolução
-        <PerformanceMonitor bounds={() => [40, 200]} flipflops={Infinity} onDecline={() => setSaving((s) => Math.min(2, s + 1))} />
-      )}
+      <fog attach="fog" args={[sky.horizon, fogNear, fogFar]} />
+      {props.time === "noite" && <Stars radius={700} depth={100} count={weak ? 1000 : 2500} factor={7} fade speed={0.3} />}
+      {governed && <Governor level={level} min={base} max={MAX_LEVEL} onLevel={setLevel} />}
       <Backdrop world={props.world} time={props.time} />
       <Inner {...props} shadows={shadows} />
     </Canvas>
   );
+}
+
+/**
+ * Mede os quadros por segundo e ajusta o degrau de economia sozinho.
+ * Abaixo de ~40 fps por 3 s seguidos: desce um degrau. Com folga por 10 s: tenta subir um.
+ * Se subir e voltar a travar duas vezes, desiste de subir e fica no degrau mais leve.
+ */
+function Governor({ level, min, max, onLevel }: { level: number; min: number; max: number; onLevel: (l: number) => void }) {
+  const st = useRef({ born: 0, t0: 0, frames: 0, hz: 0, low: 0, high: 0, failedClimbs: 0, climbed: false });
+  useFrame(() => {
+    const s = st.current;
+    const now = performance.now();
+    if (!s.born) s.born = now;
+    if (now - s.born < WARMUP_MS) return;
+    if (!s.t0) {
+      s.t0 = now;
+      s.frames = 0;
+      return;
+    }
+    s.frames++;
+    const dt = now - s.t0;
+    if (dt < 1000) return;
+    const fps = (s.frames * 1000) / dt;
+    s.t0 = now;
+    s.frames = 0;
+    s.hz = Math.max(s.hz, fps);
+    // TV ligada a 30 Hz: o alvo é a taxa da tela, não 60
+    const lower = s.hz > 50 ? 40 : s.hz * 0.7;
+    const upper = s.hz > 50 ? 57 : s.hz * 0.95;
+    s.low = fps < lower ? s.low + 1 : 0;
+    s.high = fps >= upper ? s.high + 1 : 0;
+    if (s.low >= 3) {
+      s.low = 0;
+      s.high = 0;
+      if (level < max) {
+        if (s.climbed) s.failedClimbs++;
+        s.climbed = false;
+        onLevel(level + 1);
+      }
+    } else if (s.high >= 10) {
+      s.high = 0;
+      if (level > min && s.failedClimbs < 2) {
+        s.climbed = true;
+        onLevel(level - 1);
+      }
+    }
+  });
+  return null;
 }
 
 function Inner({ world, time, sim, getLive, quality, shadows }: Props & { shadows: boolean }) {

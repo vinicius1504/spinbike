@@ -141,10 +141,10 @@ export function Backdrop({ world, time }: { world: WorldId; time: TimeOfDay }) {
     <group ref={group}>
       <mesh geometry={dome} material={domeMat} renderOrder={-10} frustumCulled={false} />
       <sprite material={sunMat} position={sunPos} scale={night ? [150, 150, 1] : [330, 330, 1]} renderOrder={-9} />
-      <Instanced items={clouds} geometry={geo.cloud} material={cloudMat} shadow={false} />
-      <Instanced items={horizon.peaks} geometry={geo.cone} material={farMat} shadow={false} />
-      <Instanced items={horizon.caps} geometry={geo.cone} material={farMat} shadow={false} />
-      <Instanced items={horizon.towers} geometry={geo.box} material={farMat} shadow={false} />
+      <Instanced items={clouds} geometry={geo.cloud} material={cloudMat} shadow={false} cull={false} />
+      <Instanced items={horizon.peaks} geometry={geo.cone} material={farMat} shadow={false} cull={false} />
+      <Instanced items={horizon.caps} geometry={geo.cone} material={farMat} shadow={false} cull={false} />
+      <Instanced items={horizon.towers} geometry={geo.box} material={farMat} shadow={false} cull={false} />
     </group>
   );
 }

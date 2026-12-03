@@ -23,6 +23,18 @@ export const PIP_SIZES: Record<PipLayout, { width: number; height: number }> = {
 
 const LAYOUT_KEY = "spinbike.pipLayout";
 
+/**
+ * YouTube e outros sites cortam a ligação com quem abriu a aba (regra de segurança do navegador).
+ * Aí o app não consegue mais fechar a aba: ela "parece fechada" logo depois de abrir.
+ * Nesse caso a janelinha avisa pelo título e o ajudante do notebook (notebook/4-botao-inicio.sh)
+ * fecha a aba do streaming.
+ */
+const CLOSE_SIGNAL = "SpinBike|fechar";
+/** uma aba que "fecha" antes disso foi desligada pelo site, não fechada pela pessoa */
+const CUT_WINDOW_MS = 15000;
+/** tempo para o ajudante ler o aviso antes de a janelinha sumir */
+const SIGNAL_MS = 700;
+
 function getDocPip(): DocPip | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture ?? null;
@@ -102,6 +114,9 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const [watching, setWatching] = useState<StreamingService | null>(null);
   const [pending, setPending] = useState<StreamingService | null>(null);
   const tabRef = useRef<Window | null>(null);
+  const openedAt = useRef(0);
+  /** a aba do streaming continua aberta, mas o app perdeu o controle sobre ela */
+  const cut = useRef(false);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- só dá pra checar no navegador */
@@ -114,10 +129,10 @@ export function PipProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!watching) return;
     const t = setInterval(() => {
-      if (tabRef.current?.closed) {
-        tabRef.current = null;
-        setWatching(null);
-      }
+      if (!tabRef.current?.closed) return;
+      tabRef.current = null;
+      if (Date.now() - openedAt.current < CUT_WINDOW_MS) cut.current = true;
+      else setWatching(null);
     }, 1500);
     return () => clearInterval(t);
   }, [watching]);
@@ -182,6 +197,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
     }
     tab.location.href = svc.url;
     tabRef.current = tab;
+    openedAt.current = Date.now();
+    cut.current = false;
     setWatching(svc);
     setPending(null);
     return true;
@@ -212,13 +229,20 @@ export function PipProvider({ children }: { children: ReactNode }) {
     if (pending) launchTab(pending);
   }, [pending, launchTab]);
 
-  const bringBack = useCallback(() => {
+  const bringBack = useCallback(async () => {
     try {
       tabRef.current?.close();
     } catch {
       /* ignora */
     }
     tabRef.current = null;
+    const pipWindow = getDocPip()?.window;
+    if (cut.current && pipWindow) {
+      // o app não alcança mais a aba: pede para o ajudante do notebook fechar
+      pipWindow.document.title = CLOSE_SIGNAL;
+      await new Promise((r) => setTimeout(r, SIGNAL_MS));
+    }
+    cut.current = false;
     setWatching(null);
     setPending(null);
     window.focus();
@@ -226,18 +250,16 @@ export function PipProvider({ children }: { children: ReactNode }) {
   }, [close]);
 
   const goHome = useCallback(() => {
-    bringBack();
-    router.push("/");
+    void bringBack().then(() => router.push("/"));
   }, [bringBack, router]);
 
   const expand = useCallback(() => {
-    bringBack();
+    void bringBack();
   }, [bringBack]);
 
   const finish = useCallback(() => {
     const summary = finishWorkout();
-    bringBack();
-    router.push(summary ? `/historico#${summary.id}` : "/");
+    void bringBack().then(() => router.push(summary ? `/historico#${summary.id}` : "/"));
   }, [finishWorkout, bringBack, router]);
 
   const value = useMemo<PipCtx>(

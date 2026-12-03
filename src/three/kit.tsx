@@ -1,24 +1,78 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { rng } from "@/lib/race";
 import type { Track } from "./track";
 
 export type Item = { x: number; y: number; z: number; rotY?: number; sx: number; sy: number; sz: number; color?: string };
 
-/** Muitos objetos iguais numa chamada só (árvores, postes, pedras). */
+/** Lado do quadrado (em metros) em que os objetos são agrupados para o corte por distância. */
+const CELL = 200;
+
+/** Distância a partir da qual o cenário nem é desenhado (já está escondido pela névoa). */
+let viewDistance = Infinity;
+export function setViewDistance(v: number) {
+  viewDistance = v;
+}
+
+const center = new THREE.Vector3();
+
+/**
+ * Muitos objetos iguais em poucas chamadas (árvores, postes, pedras).
+ * Os objetos são separados em quadrados do mapa: o que está fora da tela, atrás de você
+ * ou longe demais não é desenhado, nem entra no cálculo de sombra.
+ * `cull={false}` desenha tudo sempre (nuvens e montanhas do horizonte).
+ */
 export function Instanced({
   items,
   geometry,
   material,
   shadow = true,
+  cull = true,
 }: {
   items: Item[];
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   shadow?: boolean;
+  cull?: boolean;
 }) {
+  const group = useRef<THREE.Group>(null);
+  const chunks = useMemo(() => {
+    if (!cull) return items.length ? [items] : [];
+    const cells = new Map<string, Item[]>();
+    for (const it of items) {
+      const k = `${Math.floor(it.x / CELL)}:${Math.floor(it.z / CELL)}`;
+      const list = cells.get(k);
+      if (list) list.push(it);
+      else cells.set(k, [it]);
+    }
+    return Array.from(cells.values());
+  }, [items, cull]);
+
+  useFrame(({ camera }) => {
+    const g = group.current;
+    if (!g || !cull) return;
+    for (const child of g.children) {
+      const mesh = child as THREE.InstancedMesh;
+      const sphere = mesh.boundingSphere;
+      if (!sphere) continue;
+      center.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
+      mesh.visible = center.distanceTo(camera.position) - sphere.radius < viewDistance;
+    }
+  });
+
+  return (
+    <group ref={group}>
+      {chunks.map((list, i) => (
+        <Chunk key={i} items={list} geometry={geometry} material={material} shadow={shadow} cull={cull} />
+      ))}
+    </group>
+  );
+}
+
+function Chunk({ items, geometry, material, shadow, cull }: { items: Item[]; geometry: THREE.BufferGeometry; material: THREE.Material; shadow: boolean; cull: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -27,17 +81,20 @@ export function Instanced({
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
     const c = new THREE.Color();
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3();
     items.forEach((it, i) => {
       q.setFromEuler(e.set(0, it.rotY ?? 0, 0));
-      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
+      m.compose(pos.set(it.x, it.y, it.z), q, scale.set(it.sx, it.sy, it.sz));
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, c.set(it.color ?? "#ffffff"));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
-  if (items.length === 0) return null;
-  return <instancedMesh ref={ref} args={[geometry, material, items.length]} frustumCulled={false} castShadow={shadow} receiveShadow={false} />;
+    // esfera que envolve o grupo: é com ela que o three decide se o grupo aparece na tela
+    if (cull) mesh.computeBoundingSphere();
+  }, [items, cull]);
+  return <instancedMesh ref={ref} args={[geometry, material, items.length]} frustumCulled={cull} castShadow={shadow} receiveShadow={false} />;
 }
 
 export const flat = (color = "#ffffff", extra: THREE.MeshLambertMaterialParameters = {}) =>

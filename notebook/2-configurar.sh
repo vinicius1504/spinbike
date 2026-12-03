@@ -106,6 +106,7 @@ while true; do                                    # se o Chrome fechar, abre de 
     --enable-experimental-web-platform-features \
     --enable-features=WebBluetoothNewPermissionsBackend \
     --disable-popup-blocking \
+    --ignore-gpu-blocklist --enable-gpu-rasterization \
     --noerrdialogs --disable-session-crashed-bubble --disable-infobars \
     --no-first-run --password-store=basic --check-for-update-interval=31536000
   ESPERA_REDE=5                                   # nas reaberturas não precisa esperar tanto

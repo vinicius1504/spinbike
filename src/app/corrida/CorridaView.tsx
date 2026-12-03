@@ -11,6 +11,7 @@ import { saveWorkout } from "@/lib/history";
 import { fmtDistance, fmtSpeed, fmtTime } from "@/lib/format";
 import { Track, WORLDS, type TimeOfDay, type WorldId } from "@/three/track";
 import { setSceneDensity, type Quality } from "@/three/kit";
+import { detectGpu } from "@/three/perf";
 import s from "./corrida.module.css";
 
 const RaceScene = dynamic(() => import("@/three/RaceScene"), {
@@ -22,8 +23,6 @@ type Mode = "corrida" | "passeio";
 type Setup = { world: WorldId; time: TimeOfDay; mode: Mode; lengthKm: number; difficulty: Difficulty; bots: number; dogs: "nao" | "sim" };
 
 const DEFAULT_SETUP: Setup = { world: "cidade", time: "dia", mode: "corrida", lengthKm: 5, difficulty: "medio", bots: 3, dogs: "sim" };
-/** gráficos sempre no automático: reduz sombras e resolução sozinho se começar a travar */
-const QUALITY: Quality = "auto";
 const PREF_KEY = "spinbike.corrida.v1";
 
 function readSetup(): Setup {
@@ -39,7 +38,7 @@ function readSetup(): Setup {
 export function CorridaView() {
   const { bike, setMode, finishWorkout } = useBike();
   const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
-  const [running, setRunning] = useState<{ sim: RaceSim; setup: Setup; key: number } | null>(null);
+  const [running, setRunning] = useState<{ sim: RaceSim; setup: Setup; key: number; quality: Quality } | null>(null);
 
   useEffect(() => setMode("corrida"), [setMode]);
   useEffect(() => {
@@ -53,14 +52,17 @@ export function CorridaView() {
     } catch {
       /* ignora */
     }
-    setSceneDensity(1);
+    // gráficos sempre no automático: em PC fraco (placa integrada, pouca memória) a pista já nasce
+    // mais leve: menos objetos, sem sombras e em 720p. Depois o 3D se ajusta sozinho se travar.
+    const weak = detectGpu().tier === "fraco";
+    setSceneDensity(weak ? 0.6 : 1);
     const sim = new RaceSim({
       lengthM: cfg.mode === "corrida" ? cfg.lengthKm * 1000 : null,
       bots: cfg.mode === "corrida" ? cfg.bots : 0,
       difficulty: cfg.difficulty,
       dogs: cfg.dogs === "sim",
     });
-    setRunning({ sim, setup: cfg, key: Date.now() });
+    setRunning({ sim, setup: cfg, key: Date.now(), quality: weak ? "leve" : "auto" });
   }, []);
 
   const getLive = useCallback(() => bike.getSnapshot().live, [bike]);
@@ -69,7 +71,7 @@ export function CorridaView() {
 
   return (
     <main className={s.page}>
-      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} quality={QUALITY} />
+      <RaceScene key={running.key} world={running.setup.world} time={running.setup.time} sim={running.sim} getLive={getLive} quality={running.quality} />
       <RaceHud
         sim={running.sim}
         setup={running.setup}

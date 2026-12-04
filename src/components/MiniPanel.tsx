@@ -73,9 +73,15 @@ export function MiniPanel() {
           {on ? fmtTime(l.elapsedS) : "Reconectando…"}
         </span>
         <div className={s.actions}>
-          <button type="button" className={s.home} onClick={pip.goHome}>
-            <IconHome size={18} /> Início
-          </button>
+          {pip.away && pip.watching && !pip.watching.external ? (
+            <button type="button" className={s.home} onClick={pip.goVideo}>
+              Voltar ao vídeo
+            </button>
+          ) : (
+            <button type="button" className={s.home} onClick={pip.goHome}>
+              <IconHome size={18} /> Início
+            </button>
+          )}
           {workoutStartedAt ? (
             <button type="button" className={s.finish} onClick={pip.finish}>
               Encerrar

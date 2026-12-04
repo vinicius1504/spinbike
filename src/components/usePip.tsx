@@ -23,18 +23,6 @@ export const PIP_SIZES: Record<PipLayout, { width: number; height: number }> = {
 
 const LAYOUT_KEY = "spinbike.pipLayout";
 
-/**
- * YouTube e outros sites cortam a ligação com quem abriu a aba (regra de segurança do navegador).
- * Aí o app não consegue mais fechar a aba: ela "parece fechada" logo depois de abrir.
- * Nesse caso a janelinha avisa pelo título e o ajudante do notebook (notebook/4-botao-inicio.sh)
- * fecha a aba do streaming.
- */
-const CLOSE_SIGNAL = "SpinBike|fechar";
-/** uma aba que "fecha" antes disso foi desligada pelo site, não fechada pela pessoa */
-const CUT_WINDOW_MS = 15000;
-/** tempo para o ajudante ler o aviso antes de a janelinha sumir */
-const SIGNAL_MS = 700;
-
 function getDocPip(): DocPip | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture ?? null;
@@ -90,9 +78,12 @@ type PipCtx = {
   /** abre a janelinha e o streaming numa aba nova, por cima do app */
   watch: (svc: StreamingService) => Promise<void>;
   openPending: () => void;
-  /** fecha o streaming e a janelinha e volta para o Início do app */
+  /** o app está na frente e o streaming continua aberto atrás */
+  away: boolean;
+  goVideo: () => void;
+  /** mostra o Início do app sem fechar o streaming */
   goHome: () => void;
-  /** fecha a janelinha e traz o app de volta para a frente na tela atual */
+  /** fecha a janelinha e mostra o app na tela atual, sem fechar o streaming */
   expand: () => void;
   /** encerra o treino, fecha o streaming e a janelinha e mostra o resumo */
   finish: () => void;
@@ -113,10 +104,8 @@ export function PipProvider({ children }: { children: ReactNode }) {
   const [layout, setLayoutState] = useState<PipLayout>("bar");
   const [watching, setWatching] = useState<StreamingService | null>(null);
   const [pending, setPending] = useState<StreamingService | null>(null);
+  const [away, setAway] = useState(false);
   const tabRef = useRef<Window | null>(null);
-  const openedAt = useRef(0);
-  /** a aba do streaming continua aberta, mas o app perdeu o controle sobre ela */
-  const cut = useRef(false);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- só dá pra checar no navegador */
@@ -124,18 +113,6 @@ export function PipProvider({ children }: { children: ReactNode }) {
     setLayoutState(readLayout());
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
-
-  // percebe quando a pessoa fecha a aba do streaming por conta própria
-  useEffect(() => {
-    if (!watching) return;
-    const t = setInterval(() => {
-      if (!tabRef.current?.closed) return;
-      tabRef.current = null;
-      if (Date.now() - openedAt.current < CUT_WINDOW_MS) cut.current = true;
-      else setWatching(null);
-    }, 1500);
-    return () => clearInterval(t);
-  }, [watching]);
 
   const open = useCallback(
     async (l?: PipLayout) => {
@@ -197,16 +174,46 @@ export function PipProvider({ children }: { children: ReactNode }) {
     }
     tab.location.href = svc.url;
     tabRef.current = tab;
-    openedAt.current = Date.now();
-    cut.current = false;
     setWatching(svc);
     setPending(null);
+    setAway(false);
     return true;
   }, []);
+
+  // sites como o YouTube cortam o vínculo com a aba: quem troca ou fecha é o ajudante do
+  // notebook (spinbike-pip-centro), avisado pelo título da janelinha
+  const signal = useCallback((cmd: "app" | "video" | "fechar") => {
+    const win = getDocPip()?.window;
+    if (!win) return;
+    win.document.title = `SpinBike|${cmd}`;
+    // tempo para o ajudante achar uma janelinha recém-aberta
+    setTimeout(() => {
+      if (!win.closed && win.document.title === `SpinBike|${cmd}`) win.document.title = "SpinBike";
+    }, 1200);
+  }, []);
+
+  const goVideo = useCallback(() => {
+    setAway(false);
+    tabRef.current?.focus(); // fora do notebook, quando o vínculo continua
+    signal("video");
+  }, [signal]);
+
+  /** mostra o app sem fechar o streaming */
+  const showApp = useCallback(() => {
+    setAway(true);
+    window.focus();
+    signal("app");
+  }, [signal]);
 
   const watch = useCallback(
     async (svc: StreamingService) => {
       const hasPip = await open();
+      // já está aberto: volta para ele em vez de abrir outro
+      if (watching?.id === svc.id && !svc.external) return goVideo();
+      if (watching && !watching.external) {
+        signal("fechar");
+        await new Promise((r) => setTimeout(r, 500));
+      }
       if (svc.external) {
         // programa do computador: o sistema abre (pcsx2://); a janelinha fica por cima dele
         window.location.href = svc.url;
@@ -222,45 +229,34 @@ export function PipProvider({ children }: { children: ReactNode }) {
         else window.location.href = svc.url;
       }
     },
-    [open, launchTab],
+    [open, launchTab, watching, goVideo, signal],
   );
 
   const openPending = useCallback(() => {
     if (pending) launchTab(pending);
   }, [pending, launchTab]);
 
-  const bringBack = useCallback(async () => {
-    try {
-      tabRef.current?.close();
-    } catch {
-      /* ignora */
-    }
-    tabRef.current = null;
-    const pipWindow = getDocPip()?.window;
-    if (cut.current && pipWindow) {
-      // o app não alcança mais a aba: pede para o ajudante do notebook fechar
-      pipWindow.document.title = CLOSE_SIGNAL;
-      await new Promise((r) => setTimeout(r, SIGNAL_MS));
-    }
-    cut.current = false;
-    setWatching(null);
-    setPending(null);
-    window.focus();
-    close();
-  }, [close]);
-
   const goHome = useCallback(() => {
-    void bringBack().then(() => router.push("/"));
-  }, [bringBack, router]);
+    showApp();
+    router.push("/");
+  }, [showApp, router]);
 
   const expand = useCallback(() => {
-    void bringBack();
-  }, [bringBack]);
+    showApp();
+    setTimeout(close, 400);
+  }, [showApp, close]);
 
   const finish = useCallback(() => {
     const summary = finishWorkout();
-    void bringBack().then(() => router.push(summary ? `/historico#${summary.id}` : "/"));
-  }, [finishWorkout, bringBack, router]);
+    signal("fechar");
+    tabRef.current = null;
+    setWatching(null);
+    setPending(null);
+    setAway(false);
+    window.focus();
+    setTimeout(close, 400);
+    router.push(summary ? `/historico#${summary.id}` : "/");
+  }, [finishWorkout, signal, close, router]);
 
   const value = useMemo<PipCtx>(
     () => ({
@@ -274,11 +270,13 @@ export function PipProvider({ children }: { children: ReactNode }) {
       setLayout,
       watch,
       openPending,
+      away,
+      goVideo,
       goHome,
       expand,
       finish,
     }),
-    [supported, pipWin, layout, watching, pending, open, close, setLayout, watch, openPending, goHome, expand, finish],
+    [supported, pipWin, layout, watching, pending, open, close, setLayout, watch, openPending, away, goVideo, goHome, expand, finish],
   );
 
   return (
